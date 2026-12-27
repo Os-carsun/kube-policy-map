@@ -114,11 +114,26 @@ export function placeLabel(points:Point[],text:string,taken:Taken[]):Point{
   return best.p;
 }
 
-export function toRoutedEdges(d:Diagram,f:Filters,selected?:string):Edge[]{
-  return routeLinks(d,f,selected).map(({link:l,route,sourceHandle,targetHandle,labelAt})=>({
-    id:l.id,source:l.source,target:l.target,type:'policy',sourceHandle,targetHandle,selected:linkSelected(l,selected),
-    markerEnd:{type:MarkerType.ArrowClosed,color:l.color,width:16,height:16},
-    style:{stroke:l.color,strokeWidth:linkSelected(l,selected)?3:1.7,strokeDasharray:l.dash},
-    data:{...l,route:route.points,labelAt},zIndex:20,
-  }));
+/** Resources to highlight for the selected link: both ends, and the narrower ends of a combined link. */
+export function highlightedResources(links:Link[],selected?:string):Set<string>{
+  const ids=new Set<string>();
+  for(const l of links)if(linkSelected(l,selected)){
+    ids.add(l.source);ids.add(l.target);
+    if(l.via){ids.add(l.via.source);ids.add(l.via.target);}
+  }
+  return ids;
+}
+
+/** React Flow edges for routed links. With a link selected, the other links fade. */
+export function routedEdges(routed:RoutedLink[],selected?:string,onSelect?:(id:string)=>void):Edge[]{
+  const focused=routed.some(r=>linkSelected(r.link,selected));
+  return routed.map(({link:l,route,sourceHandle,targetHandle,labelAt})=>{
+    const on=linkSelected(l,selected),dimmed=focused&&!on;
+    return {
+      id:l.id,source:l.source,target:l.target,type:'policy',sourceHandle,targetHandle,selected:on,
+      markerEnd:{type:MarkerType.ArrowClosed,color:l.color,width:16,height:16},
+      style:{stroke:l.color,strokeWidth:on?3:1.7,strokeDasharray:l.dash,opacity:dimmed?.2:1},
+      data:{...l,route:route.points,labelAt,dimmed,onSelect},zIndex:on?30:20,
+    };
+  });
 }

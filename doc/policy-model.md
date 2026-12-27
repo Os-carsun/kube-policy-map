@@ -37,6 +37,7 @@ Kubernetes NetworkPolicy describes L3/L4 controls. CiliumNetworkPolicy extends t
 - Route all links together at right angles. Links do not cross resources or gates, including their own endpoints, and they cross the groups around an endpoint only where the title row is empty, never over the title text or deny badges. Each link attaches to the side of a resource that gives the shortest path. Later links avoid running along or crossing earlier ones where they can. Gates on group resources sit under the title.
 - Place each label where it covers the least: on or beside its link, away from resources, gates, and other labels.
 - When a resource is selected, show only links that start or end at it or at one of its descendants.
+- When a link or its label is selected, highlight the resources at both ends, including the narrower ends of a combined link, and fade the other links.
 - Do not infer allow rules, effective policies, or network reachability.
 
 ## References

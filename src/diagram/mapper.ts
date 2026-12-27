@@ -4,7 +4,7 @@ import { ancestors, namespaceOf, absoluteBounds } from '../domain/rules';
 import { connectionLabel, type Connection } from '../domain/connections';
 import { policyEndpoints, policyCriteria, policyMatches, type Direction, type Policy } from '../domain/policies';
 import { defaultFilters, type Diagram, type Filters } from '../domain/model';
-export type ResourceNodeData = {resource: Resource; denies:string[]; gates:PolicyGates; sides:GateSides; group:boolean; endpoint:boolean};
+export type ResourceNodeData = {resource: Resource; denies:string[]; gates:PolicyGates; sides:GateSides; group:boolean; endpoint:boolean; highlight?:boolean};
 export type ResourceNode = Node<ResourceNodeData,'resource'>;
 export type LinkCategory = 'traffic'|'ingress'|'egress'|'pair';
 export type Link = {id:string;policyId?:string;pairedPolicyId?:string;source:string;target:string;via?:{source:string;target:string};detail:string;label:string;color:string;dash?:string;category:LinkCategory;offset:number};

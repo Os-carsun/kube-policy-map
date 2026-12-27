@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {route,routeAll,simplify,attachEnds,polylinePath,type Box,type Point} from '../src/diagram/routing';
-import {routeLinks,placeLabel,labelSize} from '../src/diagram/linkRoutes';
+import {routeLinks,routedEdges,highlightedResources,placeLabel,labelSize} from '../src/diagram/linkRoutes';
 import {gateGeometry,gateOffsetY,gateSides,policyGates,gateAllows,defaultSide,visibleLinks} from '../src/diagram/mapper';
 import {example} from '../src/domain/example';
 import {defaultFilters} from '../src/domain/model';
@@ -87,4 +87,17 @@ test('labels avoid resources, gates and each other',()=>{
  assert.ok(at.x-w/2>=100||at.x+w/2<=40,'off the box');
  const again=placeLabel([{x:0,y:0},{x:300,y:0}],'TCP 443',taken),h=labelSize('TCP 443').height;
  assert.ok(Math.abs(again.x-at.x)>=w||Math.abs(again.y-at.y)>=h,'off the first label');
+});
+
+test('selecting a link highlights its resources and fades the other links',()=>{
+ const d=structuredClone(example);
+ d.policies.find(p=>p.id==='p1')!.subjectSelector={kind:'Namespace',labels:'team=backend',scopeId:'cluster'};
+ const routed=routeLinks(d,defaultFilters),links=routed.map(r=>r.link);
+ const pair=links.find(l=>l.pairedPolicyId==='p1')!;
+ assert.deepEqual([...highlightedResources(links,'p1')].sort(),[pair.source,pair.target,pair.via!.target].sort());
+ const edges=routedEdges(routed,'p1');
+ assert.ok(edges.find(e=>e.id===pair.id)!.style!.opacity===1);
+ assert.ok(edges.filter(e=>e.id!==pair.id).every(e=>e.style!.opacity===.2));
+ assert.ok(routedEdges(routed).every(e=>e.style!.opacity===1),'nothing fades without a selection');
+ assert.equal(highlightedResources(links,'pod1').size,0,'a resource selection highlights nothing');
 });

@@ -10,10 +10,10 @@ export function curve(sx:number,sy:number,tx:number,ty:number,sourcePosition:Pos
 }
 export function PolicyEdge(props:EdgeProps){
  const {id,sourceX:sx,sourceY:sy,targetX:tx,targetY:ty,sourcePosition,targetPosition,markerEnd,style,selected}=props;
- const data=props.data as (Link&{route?:Point[];labelAt?:Point})|undefined;
+ const data=props.data as (Link&{route?:Point[];labelAt?:Point;dimmed?:boolean;onSelect?:(id:string)=>void})|undefined;
  // Routes come from the committed layout; the ends follow the rendered handles, for example during a resize.
  const drawn=data?.route?polylinePath(attachEnds(data.route,{x:sx,y:sy},{x:tx,y:ty})):curve(sx,sy,tx,ty,sourcePosition,targetPosition,data?.offset??0);
  const {path}=drawn,{x,y}=data?.labelAt??drawn;
- return <><BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={18}/>
- <EdgeLabelRenderer><div className={`edge-label ${selected?'edge-selected':''}`} style={{transform:`translate(-50%, -50%) translate(${x}px,${y}px)`,color:data?.color,borderColor:data?.color,pointerEvents:'all'}} title={data?.detail}>{data?.label}</div></EdgeLabelRenderer></>
+ return <><g><title>{data?.detail}</title><BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={18}/></g>
+ <EdgeLabelRenderer><div className={`edge-label ${selected?'edge-selected':''}`} style={{transform:`translate(-50%, -50%) translate(${x}px,${y}px)`,color:data?.color,borderColor:data?.color,pointerEvents:'all',cursor:'pointer',opacity:data?.dimmed?.25:1}} title={data?.detail} onClick={e=>{e.stopPropagation();data?.onSelect?.(data.policyId??id);}}>{data?.label}</div></EdgeLabelRenderer></>
 }

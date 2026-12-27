@@ -4,7 +4,7 @@ import type { Diagram, Filters } from '../domain/model';
 import { ResourceNode } from './ResourceNode';
 import { PolicyEdge } from './PolicyEdge';
 import { toNodes, withGateData, type ResourceNode as Node } from './mapper';
-import { toRoutedEdges } from './linkRoutes';
+import { routeLinks, routedEdges, highlightedResources } from './linkRoutes';
 import { applyLayoutChanges, applyMeasurements, updateLayoutNodes, type LayoutInteraction } from './interaction';
 import '@xyflow/react/dist/style.css';
 
@@ -17,8 +17,13 @@ export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onInit}
  const committed=useRef(diagram);
  const previousFilters=useRef(filters);
  const interaction=useRef<LayoutInteraction>({diagram,active:new Set()});
- // Links are routed on the committed layout: once per edit, not on every frame of a resize.
- const edges=useMemo(()=>toRoutedEdges(diagram,filters,selected),[diagram,filters,selected]);
+ // Links are routed on the committed layout: once per edit, not on every frame of a resize. Selecting a link only
+ // restyles them; selecting a resource also limits the links to it, so that one is routed again.
+ const focus=diagram.resources.some(r=>r.id===selected)?selected:undefined;
+ const routed=useMemo(()=>routeLinks(diagram,filters,focus),[diagram,filters,focus]);
+ const edges=useMemo(()=>routedEdges(routed,selected,onSelect),[routed,selected,onSelect]);
+ const highlight=useMemo(()=>highlightedResources(routed.map(r=>r.link),selected),[routed,selected]);
+ const shown=useMemo(()=>nodes.map(n=>highlight.has(n.id)===!!n.data.highlight?n:{...n,data:{...n.data,highlight:highlight.has(n.id)}}),[nodes,highlight]);
 
  // Model edits replace the canvas draft. Selection alone preserves live positions.
  useLayoutEffect(()=>{
@@ -58,7 +63,7 @@ export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onInit}
   }
  },[onCommitLayout]);
 
- return <ReactFlow<Node> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onChange}
+ return <ReactFlow<Node> nodes={shown} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onChange}
    onNodeClick={(_,n)=>onSelect(n.id)} onEdgeClick={(_,e)=>onSelect(typeof e.data?.policyId==='string'?e.data.policyId:e.id)} onPaneClick={()=>onSelect()}
    onInit={onInit} fitView fitViewOptions={fitViewOptions} minZoom={0.12} maxZoom={2.5} deleteKeyCode={null} nodesDraggable={false} nodesConnectable={false}
    elevateNodesOnSelect={false} onlyRenderVisibleElements={false} proOptions={proOptions}>
