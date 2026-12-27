@@ -3,7 +3,8 @@ import { isGroup } from '../domain/resources';
 import { absoluteBounds } from '../domain/rules';
 import type { Diagram, Filters } from '../domain/model';
 import type { Direction } from '../domain/policies';
-import { visibleLinks, focusLinks, policyGates, gateSides, gateAllows, gateGeometry, gateOffsetY, gateHandle, defaultSide, linkSelected, type Link, type PolicyGates, type GateSides } from './mapper';
+import { visibleLinks, focusLinks, policyGates, gateSides, gateAllows, gateDenies, gateGeometry, gateOffsetY, gateHandle, defaultSide, linkSelected, type Link, type PolicyGates, type GateSides } from './mapper';
+import type { Resource } from '../domain/resources';
 import { routeAll, routeGeometry, type Box, type Endpoint, type Obstacle, type Point, type Route, type Side } from './routing';
 
 const titleHeight=46;
@@ -11,7 +12,7 @@ const sides:Side[]=['right','bottom','left','top'];
 const sourceHandle:Record<Side,string>={right:'out',left:'out-left',top:'out-top',bottom:'out-bottom'};
 const targetHandle:Record<Side,string>={left:'in',right:'in-right',top:'in-top',bottom:'in-bottom'};
 
-interface RouteNode {id:string;parentId?:string;box:Box;group:boolean;gates:PolicyGates;sides:GateSides}
+interface RouteNode {id:string;parentId?:string;box:Box;group:boolean;gates:PolicyGates;sides:GateSides;titles:Box[]}
 export interface RoutedLink {link:Link;route:Route;sourceHandle:string;targetHandle:string;labelAt:Point}
 
 const gateSide=(n:RouteNode,dir:Direction)=>n.sides[dir]??defaultSide(dir);
@@ -26,6 +27,15 @@ function sidePoint(b:Box,side:Side):Point{
 function gateEndpoint(n:RouteNode,dir:Direction):Endpoint{
   const b=gateBox(n,dir),side=gateSide(n,dir);
   return {point:{x:side==='left'?b.x:b.x+b.width,y:b.y+b.height/2},side};
+}
+// The parts of a group's title row that hold content: the kind, name and labels on the left, deny badges on the right.
+// The rest of the row stays free, so links can pass between a group's title and its children.
+function titleBoxes(r:Resource,box:Box,denies:number):Box[]{
+  const height=Math.min(titleHeight,box.height);
+  const text=58+Math.max(r.name.length*7.4,r.kind.length*5,(r.labels??'').length*5.2);
+  const badges=denies?62:0;
+  if(text+badges>=box.width-24)return [{...box,height}];
+  return [{x:box.x,y:box.y,width:text,height},...(badges?[{x:box.x+box.width-badges,y:box.y,width:badges,height}]:[])];
 }
 const union=(boxes:Box[]):Box=>{
   const x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y));
@@ -43,7 +53,7 @@ function obstacles(nodes:Map<string,RouteNode>,source:string,target:string):Obst
   const {margin,tight}=routeGeometry,out:Obstacle[]=[];
   for(const n of nodes.values()){
     if(containers.has(n.id)){
-      out.push({x:n.box.x,y:n.box.y,width:n.box.width,height:Math.min(titleHeight,n.box.height),margin:tight},...gates(n).map(b=>({...b,margin:tight})));
+      out.push(...n.titles.map(b=>({...b,margin:tight})),...gates(n).map(b=>({...b,margin:tight})));
     }else if(n.id===source||n.id===target){
       out.push({...n.box,margin:tight},...gates(n).map(b=>({...b,margin:tight})));
     }else out.push({...union([n.box,...gates(n)]),margin});
@@ -54,7 +64,10 @@ function obstacles(nodes:Map<string,RouteNode>,source:string,target:string):Obst
 /** Route the visible links of a diagram, optionally focused on a selected resource. */
 export function routeLinks(d:Diagram,f:Filters,selected?:string):RoutedLink[]{
   const visible=visibleLinks(d,f),gateMap=policyGates(d,f),sideMap=gateSides(d,f,visible);
-  const nodes=new Map<string,RouteNode>(d.resources.map(r=>[r.id,{id:r.id,parentId:r.parentId,box:absoluteBounds(d,r.id),group:isGroup(r.kind),gates:gateMap.get(r.id)??{},sides:sideMap.get(r.id)??{}}]));
+  const nodes=new Map<string,RouteNode>(d.resources.map(r=>{
+    const box=absoluteBounds(d,r.id),gates=gateMap.get(r.id)??{};
+    return [r.id,{id:r.id,parentId:r.parentId,box,group:isGroup(r.kind),gates,sides:sideMap.get(r.id)??{},titles:titleBoxes(r,box,gateDenies(gates).length)}];
+  }));
   const links=focusLinks(d,visible,selected).filter(l=>nodes.has(l.source)&&nodes.has(l.target));
   const ends=(l:Link,role:'source'|'target'):Endpoint[]=>{
     const n=nodes.get(role==='source'?l.source:l.target)!;
@@ -64,7 +77,7 @@ export function routeLinks(d:Diagram,f:Filters,selected?:string):RoutedLink[]{
   };
   const routes=routeAll(links.map(l=>({id:l.id,starts:ends(l,'source'),ends:ends(l,'target'),obstacles:obstacles(nodes,l.source,l.target)})));
   // Labels must not cover resources, group titles, gates or other labels.
-  const taken:Taken[]=[...nodes.values()].flatMap(n=>[{...(n.group?{...n.box,height:Math.min(titleHeight,n.box.height)}:n.box),weight:labelWeights.resource},...gates(n).map(g=>({...g,weight:labelWeights.gate}))]);
+  const taken:Taken[]=[...nodes.values()].flatMap(n=>[...(n.group?n.titles:[n.box]).map(b=>({...b,weight:labelWeights.resource})),...gates(n).map(g=>({...g,weight:labelWeights.gate}))]);
   return links.map(l=>{
     const route=routes.get(l.id)!;
     const gateOut=l.category==='egress'||l.category==='pair',gateIn=l.category==='ingress'||l.category==='pair';

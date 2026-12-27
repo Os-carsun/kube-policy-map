@@ -15,5 +15,5 @@ export function PolicyEdge(props:EdgeProps){
  const drawn=data?.route?polylinePath(attachEnds(data.route,{x:sx,y:sy},{x:tx,y:ty})):curve(sx,sy,tx,ty,sourcePosition,targetPosition,data?.offset??0);
  const {path}=drawn,{x,y}=data?.labelAt??drawn;
  return <><BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} interactionWidth={18}/>
- <EdgeLabelRenderer><div className={`edge-label ${selected?'edge-selected':''}`} style={{transform:`translate(-50%, -50%) translate(${x}px,${y}px)`,color:data?.color,borderColor:data?.color}}>{data?.label}</div></EdgeLabelRenderer></>
+ <EdgeLabelRenderer><div className={`edge-label ${selected?'edge-selected':''}`} style={{transform:`translate(-50%, -50%) translate(${x}px,${y}px)`,color:data?.color,borderColor:data?.color,pointerEvents:'all'}} title={data?.detail}>{data?.label}</div></EdgeLabelRenderer></>
 }

@@ -68,7 +68,7 @@ test('ingress and egress attach to their subject gate only and follow filters',(
  const ingress=edges.find(e=>e.data?.policyId==='p3')!,egress=edges.find(e=>e.data?.policyId==='p5')!;
  assert.equal(ingress.target,'pod2');assert.equal(ingress.targetHandle,'policy-ingress');assert.notEqual(ingress.sourceHandle,'policy-egress');
  assert.equal(egress.source,'pod2');assert.equal(egress.sourceHandle,'policy-egress');assert.notEqual(egress.targetHandle,'policy-ingress');
- assert.ok(String(ingress.data?.label).includes('NP'));
+ assert.ok(String(ingress.data?.detail).includes('NP'));assert.equal(ingress.data?.label,'tcp:8443');
  const gates=policyGates(d,defaultFilters);
  assert.equal(gates.get('pod2')?.ingress?.length,3);assert.equal(gates.get('pod1')?.egress?.length,1);
  assert.equal(gates.get('ns2')?.ingress?.[0].action,'default-deny');
@@ -80,7 +80,7 @@ test('ingress and egress attach to their subject gate only and follow filters',(
  assert.ok(!diagramSvg(d,hidden).includes('>INGRESS</text>'));
  assert.ok(mermaid(d,defaultFilters).includes('_ingress["Ingress"]'));
  d.policies[1].kind='CiliumNetworkPolicy';d.policies[1].method='GET';d.policies[1].path='/health';
- assert.ok(visibleLinks(d,defaultFilters).find(l=>l.policyId==='p1')?.label.includes('CNP · TCP 8443 GET /health'));
+ assert.ok(visibleLinks(d,defaultFilters).find(l=>l.policyId==='p1')?.detail.includes('CNP · TCP 8443 GET /health'));
 });
 
 test('default deny directions coexist and are filtered independently',()=>{
@@ -104,7 +104,7 @@ test('matching egress and ingress rules are drawn as one link between both gates
  assert.deepEqual(pairs.map(l=>[l.policyId,l.pairedPolicyId,l.source,l.target]),[['p2','p1','pod1','pod2'],['p4','p6','pod2','pod3']]);
  const edge=toEdges(d,defaultFilters,'p1').find(e=>e.data?.category==='pair'&&e.data?.pairedPolicyId==='p1')!;
  assert.equal(edge.sourceHandle,'policy-egress');assert.equal(edge.targetHandle,'policy-ingress');assert.ok(edge.selected);
- assert.match(mermaid(d,defaultFilters),/_egress -- "NP · TCP 8443" -->  n\d+_ingress/);
+ assert.match(mermaid(d,defaultFilters),/_egress -- "tcp:8443" -->  n\d+_ingress/);
  d.policies.find(p=>p.id==='p1')!.port=9443;
  assert.ok(!visibleLinks(d,defaultFilters).some(l=>ofPolicy(l,'p1')&&l.category==='pair'));
  const egressOnly=visibleLinks(structuredClone(example),{...defaultFilters,ingress:false});
@@ -138,6 +138,6 @@ test('egress and ingress rules that select the same traffic at different levels 
  const pair=visibleLinks(d,defaultFilters).find(l=>l.category==='pair'&&l.pairedPolicyId==='p1')!;
  assert.equal(pair.source,'pod1');assert.equal(pair.target,'ns2');
  assert.deepEqual(pair.via,{source:'pod1',target:'pod2'});
- assert.match(pair.label,/ · .+ → .+$/);
+ assert.equal(pair.label,'tcp:8443');assert.match(pair.detail,/ · Pod A → Pod B$/);
  assert.ok(toEdges(d,defaultFilters,'pod2').some(e=>e.id===pair.id),'focus on the narrower pod keeps the link');
 });

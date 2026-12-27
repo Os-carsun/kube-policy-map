@@ -54,7 +54,7 @@ export function diagramSvg(d:Diagram,f:Filters){
    const {path}=polylinePath(rt.points),{x:mx,y:my}=labelAt;
    const labelWidth=Math.min(340,l.label.length*6.6+14);
    const marker='arrow'+i;
-   parts.push(`<defs><marker id="${marker}" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="${l.color}"/></marker></defs><path d="${path}" stroke="${l.color}" stroke-width="1.7" stroke-dasharray="${l.dash??''}" fill="none" marker-end="url(#${marker})"/><rect x="${mx-labelWidth/2}" y="${my-10}" width="${labelWidth}" height="20" rx="4" fill="#fff" stroke="${l.color}" stroke-opacity=".5"/><text x="${mx}" y="${my+4}" font-size="10" text-anchor="middle" fill="${l.color}">${esc(l.label)}</text>`);
+   parts.push(`<defs><marker id="${marker}" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="${l.color}"/></marker></defs><path d="${path}" stroke="${l.color}" stroke-width="1.7" stroke-dasharray="${l.dash??''}" fill="none" marker-end="url(#${marker})"><title>${esc(l.detail)}</title></path><rect x="${mx-labelWidth/2}" y="${my-10}" width="${labelWidth}" height="20" rx="4" fill="#fff" stroke="${l.color}" stroke-opacity=".5"/><text x="${mx}" y="${my+4}" font-size="10" text-anchor="middle" fill="${l.color}">${esc(l.label)}</text>`);
  }
  for(const [id,ports] of gates){
    const b=absoluteBounds(d,id);
