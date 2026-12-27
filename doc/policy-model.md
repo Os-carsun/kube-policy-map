@@ -34,6 +34,8 @@ Kubernetes NetworkPolicy describes L3/L4 controls. CiliumNetworkPolicy extends t
 - Label rule links with NP (NetworkPolicy) or CNP (CiliumNetworkPolicy) and their criteria.
 - Show separate DENY IN and DENY OUT badges on the matching resource or group. Do not draw a deny link between every pair of resources.
 - Let users filter ingress and egress blocks and links independently and hide links within the same namespace.
+- Route links at right angles around resources that are not their endpoints or the groups that contain them. Gates count as part of their resource. Gates on group resources sit under the title.
+- When a resource is selected, show only links that start or end at it or at one of its descendants.
 - Do not infer allow rules, effective policies, or network reachability.
 
 ## References

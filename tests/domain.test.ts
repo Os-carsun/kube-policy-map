@@ -119,3 +119,14 @@ test('gates sit on the side that faces their peers',()=>{
  assert.equal(toNodes(d).find(n=>n.id==='pod1')!.data.sides.egress,'left');
  assert.ok(diagramSvg(d,defaultFilters).includes('>EGRESS</text>'));
 });
+
+test('selecting a resource shows only links of it and its descendants',()=>{
+ const d=structuredClone(example);
+ const all=toEdges(d,defaultFilters);
+ const ns=toEdges(d,defaultFilters,'ns1'),pod=toEdges(d,defaultFilters,'pod1');
+ const under=(id:string,root:string)=>id===root||d.resources.find(r=>r.id===id)?.parentId===root||d.resources.find(r=>r.id===d.resources.find(x=>x.id===id)?.parentId)?.parentId===root;
+ assert.ok(ns.length>0&&ns.length<all.length);
+ assert.ok(ns.every(e=>under(e.source,'ns1')||under(e.target,'ns1')));
+ assert.ok(pod.length<=ns.length&&pod.every(e=>under(e.source,'pod1')||under(e.target,'pod1')));
+ assert.equal(toEdges(d,defaultFilters,'p1').length,all.length);
+});
