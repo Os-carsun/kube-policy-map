@@ -10,14 +10,15 @@ export function defaultSize(kind: Kind) {
   return {width:210,height:90};
 }
 export function growParents(d: Diagram, id: string): Diagram {
-  const layout={...d.layout}; let child=d.resources.find(r=>r.id===id);
+  let layout=d.layout; let child=d.resources.find(r=>r.id===id);
   while(child?.parentId){
     const p=d.resources.find(r=>r.id===child!.parentId); if(!p)break;
     const b=layout[child.id], pb=layout[p.id];
-    layout[p.id]={...pb,width:Math.max(pb.width,b.x+b.width+padding),height:Math.max(pb.height,b.y+b.height+padding)};
+    const width=Math.max(pb.width,b.x+b.width+padding),height=Math.max(pb.height,b.y+b.height+padding);
+    if(width!==pb.width||height!==pb.height)layout={...layout,[p.id]:{...pb,width,height}};
     child=p;
   }
-  return {...d,layout};
+  return layout===d.layout?d:{...d,layout};
 }
 export function addResource(d: Diagram, r: Resource): Diagram {
   const siblings=d.resources.filter(s=>(s.parentId??null)===(r.parentId??null));
@@ -36,5 +37,6 @@ export function changeBounds(d:Diagram,id:string,patch:Partial<Bounds>):Diagram 
     b.width=Math.max(180,b.width,...children.map(c=>d.layout[c.id].x+d.layout[c.id].width+padding));
     b.height=Math.max(100,b.height,...children.map(c=>d.layout[c.id].y+d.layout[c.id].height+padding));
   }else{b.width=Math.max(160,b.width);b.height=Math.max(76,b.height);}
+  if(b.x===old.x&&b.y===old.y&&b.width===old.width&&b.height===old.height)return d;
   return growParents({...d,layout:{...d.layout,[id]:b}},id);
 }

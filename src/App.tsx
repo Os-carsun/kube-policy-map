@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef,useCallback} from 'react';
-import type {ReactFlowInstance, OnNodesChange, Connection as FlowConnection} from '@xyflow/react';
+import type {ReactFlowInstance, Connection as FlowConnection} from '@xyflow/react';
 import {Canvas} from './diagram/Canvas';
 import type {ResourceNode} from './diagram/mapper';
 import {Sidebar} from './components/Sidebar';
@@ -9,7 +9,7 @@ import {example} from './domain/example';
 import {type Resource} from './domain/resources';
 import type {Connection} from './domain/connections';
 import type {Policy} from './domain/policies';
-import {addResource,changeBounds} from './domain/layout';
+import {addResource} from './domain/layout';
 import {removeResource} from './domain/rules';
 import {loadDiagram,saveDiagram,parseDiagram} from './storage';
 import {exportDiagram} from './export';
@@ -43,10 +43,8 @@ export default function App(){
   setD(old=>type==='resource'?removeResource(old,id):type==='connection'?{...old,connections:old.connections.filter(c=>c.id!==id)}:{...old,policies:old.policies.filter(p=>p.id!==id)});
   setSelection(undefined);
  }
- const onChange:OnNodesChange<ResourceNode>=useCallback(changes=>{
-  const moves=changes.filter(c=>c.type==='position'&&c.position||c.type==='dimensions'&&c.dimensions&&c.resizing!==undefined);
-  if(!moves.length)return;
-  setD(old=>moves.reduce((next,c)=>c.type==='position'&&c.position?changeBounds(next,c.id,c.position):c.type==='dimensions'&&c.dimensions?changeBounds(next,c.id,c.dimensions):next,old));
+ const commitLayout=useCallback((layout:Diagram['layout'])=>{
+  setD(old=>old.layout===layout?old:{...old,layout});
  },[]);
  function connect(c:FlowConnection){if(c.source&&c.target)setSelection({type:'connection',source:c.source,target:c.target});}
  function reset(next:Diagram){fitPending.current=true;setD(next);setSelection(undefined);setFilters(defaultFilters);}
@@ -65,7 +63,7 @@ export default function App(){
    <Sidebar diagram={d} selected={selection?.id} onSelect={select} onAdd={newResource}/>
    <main className="canvas-shell">
     <div className="toolbar"><div className="tool-group"><button onClick={()=>newResource(selection?.type==='resource'?selection.id:undefined)}>＋ Resource</button><button onClick={()=>setSelection({type:'connection'})}>＋ Connection</button><button onClick={()=>setSelection({type:'policy',parentId:selection?.type==='resource'?selection.id:undefined})}>＋ Policy</button></div><button className="fit" onClick={()=>instance.current?.fitView({padding:.13,duration:250})} title="Fit diagram to view">Fit view</button></div>
-    <div className="canvas-area"><Canvas diagram={d} filters={filters} selected={selection?.id} onSelect={select} onChange={onChange} onConnect={connect} onInit={i=>{instance.current=i;}}/>
+    <div className="canvas-area"><Canvas diagram={d} filters={filters} selected={selection?.id} onSelect={select} onCommitLayout={commitLayout} onConnect={connect} onInit={i=>{instance.current=i;}}/>
      {d.resources.length===0&&<div className="canvas-empty"><h2>Start your diagram</h2><p>Add a datacenter or external resource, then build the topology.</p><button className="primary" onClick={()=>newResource()}>Add resource</button></div>}
     </div>
     <div className="filter-bar"><span className="filter-title">Show</span>{([{key:'traffic',label:'Traffic'},{key:'ingress',label:'Ingress'},{key:'egress',label:'Egress'},{key:'intra',label:'Within namespace'}] as const).map(f=><label key={f.key}><input type="checkbox" checked={filters[f.key]} onChange={()=>toggle(f.key)}/>{f.key!=='intra'&&<i className={f.key}/>} {f.label}</label>)}<span className="canvas-count">{d.resources.length} resources · {d.connections.length+d.policies.length} links/rules</span></div>
