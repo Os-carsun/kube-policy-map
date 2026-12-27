@@ -37,10 +37,13 @@ export function diagramSvg(d:Diagram,f:Filters){
  const links=visibleLinks(d,f);const gates=policyGates(d,f);const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}"><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#fff"/><g font-family="Arial,sans-serif"><text x="${minX+24}" y="${minY+29}" font-size="16" font-weight="bold" fill="#182b49">${esc(d.title)}</text>`];
  for(const r of [...d.resources].sort((a,b)=>ancestors(d.resources,a.id).length-ancestors(d.resources,b.id).length)){
    const {x,y,width:w,height:h}=absoluteBounds(d,r.id);const [fill,stroke]=palettes[r.kind]??['#fff','#a5b5cf'];
-   const deny=gateDenies(gates.get(r.id)??{}).join(' / ');
+   const denies=gateDenies(gates.get(r.id)??{});
    parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/><text x="${x+12}" y="${y+17}" font-size="10" fill="#65758c">${esc(r.kind)}</text><text x="${x+12}" y="${y+34}" font-size="13" font-weight="bold" fill="#182b49">${esc(r.name)}</text>`);
    if(r.labels){const labels=r.labels.replace(/\s+/g,' ');const max=Math.max(8,Math.floor((w-24)/5.5));parts.push(`<text x="${x+12}" y="${y+44}" font-size="9" fill="#65758c">${esc(labels.length>max?labels.slice(0,max-1)+'…':labels)}</text>`);}
-   if(deny)parts.push(`<text x="${x+w-12}" y="${y+17}" text-anchor="end" font-size="10" fill="#b45309">DENY ${esc(deny)}</text>`);
+   for(const [i,dir] of denies.entries()){
+     const bx=x+w-55,by=y+6+i*16;
+     parts.push(`<rect x="${bx}" y="${by}" width="49" height="14" rx="3" fill="#fff1df" stroke="#edc28d"/><text x="${bx+24.5}" y="${by+10}" text-anchor="middle" font-size="8" font-weight="bold" fill="#a56820">DENY ${dir==='ingress'?'IN':'OUT'}</text>`);
+   }
    if(r.ports.length)parts.push(`<text x="${x+12}" y="${y+57}" font-size="11" fill="#3d5679">${esc(r.ports.map(p=>p.protocol+' '+p.port).join(' · '))}</text>`);
  }
  for(const [i,l] of links.entries()){
