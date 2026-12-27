@@ -6,42 +6,48 @@
       "id": "dc",
       "kind": "Datacenter",
       "name": "Datacenter A",
-      "ports": []
+      "ports": [],
+      "labels": "region=region-a"
     },
     {
       "id": "cluster",
       "kind": "Cluster",
       "name": "Cluster A",
       "parentId": "dc",
-      "ports": []
+      "ports": [],
+      "labels": "environment=demo"
     },
     {
       "id": "ns1",
       "kind": "Namespace",
       "name": "Namespace A",
       "parentId": "cluster",
-      "ports": []
+      "ports": [],
+      "labels": "team=frontend"
     },
     {
       "id": "ns2",
       "kind": "Namespace",
       "name": "Namespace B",
       "parentId": "cluster",
-      "ports": []
+      "ports": [],
+      "labels": "team=backend"
     },
     {
       "id": "pod1",
       "kind": "Pod",
       "name": "Pod A",
       "parentId": "ns1",
-      "ports": []
+      "ports": [],
+      "labels": "app=frontend"
     },
     {
       "id": "pod2",
       "kind": "Pod",
       "name": "Pod B",
       "parentId": "ns2",
-      "ports": []
+      "ports": [],
+      "labels": "app=backend"
     },
     {
       "id": "c1",
@@ -53,7 +59,8 @@
           "port": 8080,
           "protocol": "TCP"
         }
-      ]
+      ],
+      "labels": "component=web"
     },
     {
       "id": "c2",
@@ -65,7 +72,8 @@
           "port": 8443,
           "protocol": "TCP"
         }
-      ]
+      ],
+      "labels": "component=worker"
     },
     {
       "id": "s1",
@@ -78,7 +86,8 @@
           "protocol": "TCP"
         }
       ],
-      "serviceType": "ClusterIP"
+      "serviceType": "ClusterIP",
+      "labels": "app=backend"
     }
   ],
   "connections": [
@@ -102,30 +111,50 @@
   "policies": [
     {
       "id": "deny1",
-      "subject": "ns2",
       "kind": "NetworkPolicy",
       "direction": "ingress",
-      "action": "default-deny"
+      "action": "default-deny",
+      "subjectSelector": {
+        "kind": "Namespace",
+        "labels": "team=backend",
+        "scopeId": "cluster"
+      }
     },
     {
       "id": "p1",
-      "subject": "pod2",
-      "peer": "pod1",
       "direction": "ingress",
       "action": "allow",
       "kind": "NetworkPolicy",
       "transport": "TCP",
-      "port": 8443
+      "port": 8443,
+      "subjectSelector": {
+        "kind": "Pod",
+        "labels": "app=backend",
+        "scopeId": "ns2"
+      },
+      "peerSelector": {
+        "kind": "Pod",
+        "labels": "app=frontend",
+        "scopeId": "ns1"
+      }
     },
     {
       "id": "p2",
-      "subject": "pod1",
-      "peer": "pod2",
       "direction": "egress",
       "action": "allow",
       "kind": "NetworkPolicy",
       "transport": "TCP",
-      "port": 8443
+      "port": 8443,
+      "subjectSelector": {
+        "kind": "Pod",
+        "labels": "app=frontend",
+        "scopeId": "ns1"
+      },
+      "peerSelector": {
+        "kind": "Pod",
+        "labels": "app=backend",
+        "scopeId": "ns2"
+      }
     }
   ],
   "layout": {

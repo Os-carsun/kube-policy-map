@@ -46,7 +46,7 @@ export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onConne
  },[onCommitLayout]);
 
  return <ReactFlow<Node> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onChange}
-   onNodeClick={(_,n)=>onSelect(n.id)} onEdgeClick={(_,e)=>onSelect(e.id)} onPaneClick={()=>onSelect()} onConnect={onConnect}
+   onNodeClick={(_,n)=>onSelect(n.id)} onEdgeClick={(_,e)=>onSelect(typeof e.data?.policyId==='string'?e.data.policyId:e.id)} onPaneClick={()=>onSelect()} onConnect={onConnect}
    onInit={onInit} fitView fitViewOptions={fitViewOptions} minZoom={0.12} maxZoom={2.5} deleteKeyCode={null} nodesConnectable
    elevateNodesOnSelect={false} onlyRenderVisibleElements={false} proOptions={proOptions}>
    <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#c8d0de"/>

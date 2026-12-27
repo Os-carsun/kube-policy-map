@@ -1,6 +1,7 @@
 import { allowedParent, isEndpoint, storedKinds, type Resource } from './resources';
 import { connectionKinds, type Connection } from './connections';
 import type { Policy } from './policies';
+import { selectorError, subjectKinds, peerKinds } from './labels';
 import type { Diagram, Bounds } from './model';
 
 export function ancestors(resources: Resource[], id: string): Resource[] {
@@ -23,9 +24,13 @@ export function connectionError(d: Diagram, c: Connection): string | undefined {
 }
 export function policyError(d: Diagram, p: Policy): string | undefined {
   const s = d.resources.find(r => r.id === p.subject), t = d.resources.find(r => r.id === p.peer);
-  if (!s || !['Pod', 'Workload', 'Namespace'].includes(s.kind)) return 'Policy subject must be a Pod, Workload, or Namespace.';
+  if (p.subjectSelector) {const error=selectorError(d.resources,p.subjectSelector,subjectKinds);if(error)return 'Subject: '+error;}
+  else if (!s || !subjectKinds.includes(s.kind)) return 'Policy subject must be a Pod, Workload, or Namespace.';
   if (!['NetworkPolicy','CiliumNetworkPolicy'].includes(p.kind) || !['ingress','egress'].includes(p.direction) || !['allow','default-deny'].includes(p.action)) return 'Unknown policy type.';
-  if (p.action === 'allow' && (!t || (!isEndpoint(t) && t.kind !== 'Namespace') || t.kind === 'Container' || t.id === s.id)) return 'Choose a different peer (not a container).';
+  if (p.action === 'allow') {
+    if (p.peerSelector) {const error=selectorError(d.resources,p.peerSelector,peerKinds);if(error)return 'Peer: '+error;}
+    else if (!t || !peerKinds.includes(t.kind) || t.id === s?.id) return 'Choose a different peer (not a container).';
+  }
   if (p.port !== undefined && !validPort(p.port)) return 'Port must be between 1 and 65535.';
   if (p.kind === 'NetworkPolicy' && (p.method || p.path || p.host)) return 'HTTP criteria require CiliumNetworkPolicy.';
 }
@@ -37,7 +42,7 @@ export function absoluteBounds(d: Diagram, id: string): Bounds {
 export function removeResource(d: Diagram, id: string): Diagram {
   const removed = new Set(d.resources.filter(r=>ancestors(d.resources,r.id).some(a=>a.id===id)).map(r=>r.id));
   return {...d, resources:d.resources.filter(r=>!removed.has(r.id)).map(r=>removed.has(r.nodeId??'')?{...r,nodeId:undefined}:r),
-    connections:d.connections.filter(c=>!removed.has(c.source)&&!removed.has(c.target)), policies:d.policies.filter(p=>!removed.has(p.subject)&&!removed.has(p.peer??'')),
+    connections:d.connections.filter(c=>!removed.has(c.source)&&!removed.has(c.target)), policies:d.policies.filter(p=>!removed.has(p.subject??'')&&!removed.has(p.peer??'')&&!removed.has(p.subjectSelector?.scopeId??'')&&!removed.has(p.peerSelector?.scopeId??'')),
     layout:Object.fromEntries(Object.entries(d.layout).filter(([id])=>!removed.has(id)))};
 }
 export function validateDiagram(value: unknown): Diagram {

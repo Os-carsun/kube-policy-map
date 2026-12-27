@@ -1,6 +1,7 @@
 import type {Diagram,Filters} from './domain/model';
 import {absoluteBounds,ancestors} from './domain/rules';
 import {isGroup} from './domain/resources';
+import {denyDirections} from './domain/policies';
 import {visibleLinks,linkHandles} from './diagram/mapper';
 import {Position} from '@xyflow/react';
 import {curve} from './diagram/PolicyEdge';
@@ -12,7 +13,7 @@ export function download(content: BlobPart,mime:string,filename:string){
 export function mermaid(d:Diagram,f:Filters){
  const ids=new Map(d.resources.map((r,i)=>[r.id,'n'+i]));const links=visibleLinks(d,f);const linked=new Set(links.flatMap(l=>[l.source,l.target]));const lines=['flowchart LR'];
  function walk(id?:string,depth=1){const pad='  '.repeat(depth);for(const r of d.resources.filter(r=>r.parentId===id)){
-   const name=mermaidText(r.kind+': '+r.name); const ports=r.ports.map(p=>p.protocol+' '+p.port).join(', ');const deny=d.policies.filter(p=>p.subject===r.id&&p.action==='default-deny').map(p=>'Default deny '+p.direction).join(', ');const label=[name,ports,deny].filter(Boolean).join(' / ');
+   const name=mermaidText(r.kind+': '+r.name); const ports=r.ports.map(p=>p.protocol+' '+p.port).join(', ');const deny=denyDirections(d.resources,d.policies,r.id).map(direction=>'Default deny '+direction).join(', ');const label=[name,r.labels?mermaidText(r.labels):'',ports,deny].filter(Boolean).join(' / ');
    if(isGroup(r.kind)){lines.push(pad+`subgraph group_${ids.get(r.id)}["${label}"]`);if(linked.has(r.id)||!d.resources.some(c=>c.parentId===r.id))lines.push(pad+'  '+ids.get(r.id)+'["'+name+'"]');walk(r.id,depth+1);lines.push(pad+'end');}
    else lines.push(pad+ids.get(r.id)+'["'+label+'"]');
  }}
@@ -26,8 +27,9 @@ export function diagramSvg(d:Diagram,f:Filters){
  const links=visibleLinks(d,f);const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}"><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#fff"/><g font-family="Arial,sans-serif"><text x="${minX+24}" y="${minY+29}" font-size="16" font-weight="bold" fill="#182b49">${esc(d.title)}</text>`];
  for(const r of [...d.resources].sort((a,b)=>ancestors(d.resources,a.id).length-ancestors(d.resources,b.id).length)){
    const {x,y,width:w,height:h}=absoluteBounds(d,r.id);const [fill,stroke]=palettes[r.kind]??['#fff','#a5b5cf'];
-   const deny=d.policies.filter(p=>p.subject===r.id&&p.action==='default-deny').map(p=>p.direction).join(' / ');
+   const deny=denyDirections(d.resources,d.policies,r.id).join(' / ');
    parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/><text x="${x+12}" y="${y+17}" font-size="10" fill="#65758c">${esc(r.kind)}</text><text x="${x+12}" y="${y+34}" font-size="13" font-weight="bold" fill="#182b49">${esc(r.name)}</text>`);
+   if(r.labels){const labels=r.labels.replace(/\s+/g,' ');const max=Math.max(8,Math.floor((w-24)/5.5));parts.push(`<text x="${x+12}" y="${y+44}" font-size="9" fill="#65758c">${esc(labels.length>max?labels.slice(0,max-1)+'…':labels)}</text>`);}
    if(deny)parts.push(`<text x="${x+w-12}" y="${y+17}" text-anchor="end" font-size="10" fill="#b45309">DENY ${esc(deny)}</text>`);
    if(r.ports.length)parts.push(`<text x="${x+12}" y="${y+57}" font-size="11" fill="#3d5679">${esc(r.ports.map(p=>p.protocol+' '+p.port).join(' · '))}</text>`);
  }

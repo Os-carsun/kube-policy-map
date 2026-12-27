@@ -2,7 +2,17 @@
 
 Policy rules describe intended controls on traffic. They are separate from connections.
 
-A rule has an ID, a policy kind, a rule type, a subject, and an ingress or egress direction. An allow rule identifies a peer and may include protocol and port criteria. A subject identifies the Pod or Pod group to which the rule applies.
+A rule has an ID, a policy kind, a rule type, a subject, and an ingress or egress direction. An allow rule identifies a peer and may include protocol and port criteria. New rules use label selectors for the subject and peer.
+
+## Label selectors
+
+- Select a resource type, optional ancestor scope, and one or more key=value labels. All labels must match.
+- Scope limits matches to descendants of the selected resource; without scope, match across the diagram.
+- Draw links for all matching subject and peer pairs, excluding self-links. Default deny marks matching subjects.
+- Update matches when labels or resources change. A rule with no matches remains valid. Deleting an explicit scope removes its rules.
+- Existing ID-based rules remain editable and can be converted to label selectors.
+
+Selectors describe diagram intent, not Kubernetes policy semantics. Set-based expressions and automatic namespace or cluster restrictions are not implemented.
 
 | Type | Purpose |
 | --- | --- |

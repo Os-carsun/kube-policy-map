@@ -36,3 +36,12 @@ footer{flex-shrink:0;display:flex;justify-content:space-between;padding:8px 17px
 @media(max-width:780px){.app{height:100dvh;min-height:0}.header{height:auto;min-height:90px;flex-wrap:wrap;padding:8px 10px;gap:6px}.brand{min-width:0}.brand strong{font-size:14px}.brand span{display:none}.logo{width:30px;height:30px}.logo svg{width:24px;height:24px}.title-area{order:3;flex:0 0 100%;flex-direction:row;justify-content:space-between}.title-area input{text-align:left;font-size:12px;max-width:70%}.header-actions button{font-size:10px;padding:6px 7px}.export-wrap>button{min-width:0}.workspace{grid-template-columns:minmax(0,1fr) 200px;grid-template-rows:1fr auto}.sidebar{grid-column:1/-1;grid-row:2;height:130px;border-top:1px solid var(--border);border-right:0}.sidebar .panel-head{height:32px;padding:4px 10px}.sidebar-tabs{padding:2px 7px}.sidebar-tabs button{padding:3px;font-size:10px}.sidebar-footer{display:none}.canvas-shell{grid-column:1;grid-row:1}.inspector{grid-column:2;grid-row:1}.toolbar{height:auto;padding:5px;flex-wrap:wrap}.toolbar button{font-size:10px;padding:5px}.tool-group{gap:3px}.filter-bar{padding:5px;gap:6px}.filter-bar label{font-size:9px}.filter-title,.canvas-count{display:none}.inspector-body{padding:10px}.field{margin-bottom:10px}.field input,.field textarea,.field select{padding:7px 5px}.empty-inspector{padding:20px 10px}.react-flow__minimap{display:none}footer{padding:4px 9px}}
 .react-flow__edgelabel-renderer{z-index:30}
 .auto-handle{visibility:hidden;pointer-events:none}
+
+.selector-fields{min-width:0;border:1px solid var(--border);border-radius:7px;padding:10px;margin:0 0 14px}
+.selector-fields legend{font-weight:650;font-size:12px;color:#415573;padding:0 5px}
+.selector-fields .field{margin-bottom:10px}
+.match-preview{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#55718a;overflow-wrap:anywhere}
+.match-preview strong{color:#315da8}
+.selector-convert{margin-bottom:14px}
+.resource-title.with-labels{padding-top:3px;padding-bottom:3px}
+.resource-name .resource-labels{font-size:9px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

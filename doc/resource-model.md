@@ -1,14 +1,14 @@
 # Resource model
 
-Resources have a stable ID, a name, a type, and a parent ID where applicable. Type-specific properties describe each resource. Layout is stored separately.
+Resources have a stable ID, a name, a type, and a parent ID where applicable. Every resource can have labels. Use unique key=value pairs separated by commas or newlines. Labels are not inherited from parents. Type-specific properties describe each resource. Layout is stored separately.
 
 | Type | Parent | Key properties |
 | --- | --- | --- |
 | Datacenter | None | Name |
 | Cluster | Datacenter | Name |
 | Namespace | Cluster | Name |
-| Workload | Namespace | Kind, labels |
-| Pod | Namespace or Workload | Labels |
+| Workload | Namespace | Kind |
+| Pod | Namespace or Workload | Listening ports |
 | Container | Pod | Image, listening ports |
 | Service | Namespace | Type, ports, selector |
 | Gateway | Namespace | Listeners |

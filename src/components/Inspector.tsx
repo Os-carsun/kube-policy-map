@@ -1,9 +1,10 @@
 import {useState, type ReactNode} from 'react';
 import type {Diagram} from '../domain/model';
-import {kinds, allowedParent, hasPorts, isEndpoint, uid, type Kind, type Resource, type Port, type Transport} from '../domain/resources';
+import {kinds, allowedParent, hasPorts, isEndpoint, isGroup, uid, type Kind, type Resource, type Port, type Transport} from '../domain/resources';
 import {connectionKinds, defaultTransport, type Connection, type ConnectionKind} from '../domain/connections';
 import type {Policy} from '../domain/policies';
-import {connectionError,policyError} from '../domain/rules';
+import {connectionError,policyError,ancestors} from '../domain/rules';
+import {matchResources,parseLabels,subjectKinds,peerKinds,type ResourceSelector} from '../domain/labels';
 
 export type NewMode='resource'|'connection'|'policy';
 type Item=Resource|Connection|Policy;
@@ -33,6 +34,7 @@ function ResourceForm({diagram,existing,parentId,onSave,onDelete}:{diagram:Diagr
    if(!r.name.trim())throw Error('Enter a name.');
    const parent=diagram.resources.find(a=>a.id===r.parentId);
    if(!allowedParent(r.kind,parent))throw Error('Choose a valid parent first.');
+   if(r.labels!==existing?.labels)parseLabels(r.labels??'');
    onSave({...r,name:r.name.trim(),ports:hasPorts(r.kind)?parsePorts(ports):[]});
   }catch(e){setError((e as Error).message);}
  }
@@ -41,7 +43,7 @@ function ResourceForm({diagram,existing,parentId,onSave,onDelete}:{diagram:Diagr
    <Field label="Name"><input type="text" name="resource-label" autoComplete="off" spellCheck={false} autoCorrect="off" autoCapitalize="none" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" autoFocus={!existing} value={r.name} placeholder={r.kind+' name'} onChange={e=>patch({name:e.target.value})}/></Field>
    <Field label="Parent"><select value={r.parentId??''} disabled={!!existing} onChange={e=>patch({parentId:e.target.value||undefined})}>{rootAllowed&&<option value="">Canvas root</option>}{!rootAllowed&&(!r.parentId||!parents.length)&&<option value="">Choose parent</option>}{parents.map(p=><option key={p.id} value={p.id}>{p.kind}: {p.name}</option>)}</select></Field>
    {r.kind==='Workload'&&<Field label="Workload kind"><select value={r.workloadKind??'Deployment'} onChange={e=>patch({workloadKind:e.target.value as Resource['workloadKind']})}>{['Deployment','StatefulSet','DaemonSet'].map(k=><option key={k}>{k}</option>)}</select></Field>}
-   {['Pod','Workload','Namespace'].includes(r.kind)&&<Field label="Labels"><input value={r.labels??''} placeholder="app=example" onChange={e=>patch({labels:e.target.value})}/></Field>}
+   <Field label="Labels"><textarea rows={2} aria-label="Labels" name="resource-tags" autoComplete="off" spellCheck={false} data-1p-ignore="true" data-lpignore="true" data-bwignore="true" value={r.labels??''} placeholder="app=example, tier=backend" onChange={e=>patch({labels:e.target.value})}/><small>key=value, separated by commas or newlines.</small></Field>
    {r.kind==='Container'&&<Field label="Image"><input value={r.image??''} placeholder="example:latest" onChange={e=>patch({image:e.target.value})}/></Field>}
    {r.kind==='External resource'&&<Field label="Address"><input value={r.address??''} placeholder="example.net" onChange={e=>patch({address:e.target.value})}/></Field>}
    {r.kind==='Service'&&<><Field label="Service type"><select value={r.serviceType??'ClusterIP'} onChange={e=>patch({serviceType:e.target.value})}>{['ClusterIP','NodePort','LoadBalancer','ExternalName'].map(k=><option key={k}>{k}</option>)}</select></Field><Field label="Selector"><input value={r.selector??''} placeholder="app=example" onChange={e=>patch({selector:e.target.value})}/></Field></>}
@@ -73,18 +75,38 @@ function ConnectionForm({diagram,existing,source,target,onSave,onDelete}:{diagra
   {onDelete&&<button type="button" className="danger wide" onClick={onDelete}>Delete connection</button>}
  </form>
 }
+function SelectorForm({label,diagram,value,onChange,types}:{label:string;diagram:Diagram;value:ResourceSelector;onChange:(s:ResourceSelector)=>void;types:Kind[]}){
+ const matches=matchResources(diagram.resources,value);
+ const scopes=diagram.resources.filter(r=>isGroup(r.kind));
+ const scopeLabel=(r:Resource)=>ancestors(diagram.resources,r.id).map(a=>a.name).join(' / ');
+ return <fieldset className="selector-fields"><legend>{label}</legend>
+  <Field label="Resource type"><select aria-label={label+' type'} value={value.kind} onChange={e=>onChange({...value,kind:e.target.value as Kind})}>{types.map(k=><option key={k}>{k}</option>)}</select></Field>
+  <Field label="Scope"><select aria-label={label+' scope'} value={value.scopeId??''} onChange={e=>onChange({...value,scopeId:e.target.value||undefined})}><option value="">Entire diagram</option>{scopes.map(r=><option key={r.id} value={r.id}>{scopeLabel(r)}</option>)}</select></Field>
+  <Field label="Match labels"><textarea rows={2} aria-label={label+' match labels'} autoComplete="off" spellCheck={false} data-1p-ignore="true" data-lpignore="true" data-bwignore="true" value={value.labels} onChange={e=>onChange({...value,labels:e.target.value})} placeholder="app=example, tier=backend"/></Field>
+  <div className="match-preview" aria-live="polite" title={matches.map(r=>r.name).join(', ')}><strong>{matches.length} matching {matches.length===1?'resource':'resources'}</strong>{matches.length>0&&<span>{matches.slice(0,3).map(r=>r.name).join(', ')}{matches.length>3?' +'+(matches.length-3)+' more':''}</span>}</div>
+ </fieldset>
+}
 function PolicyForm({diagram,existing,subject,onSave,onDelete}:{diagram:Diagram;existing?:Policy;subject?:string;onSave:(p:Policy)=>void;onDelete?:()=>void}){
- const [p,setP]=useState<Policy>(existing??{id:uid(),subject:subject??'',direction:'ingress',action:'allow',kind:'NetworkPolicy',transport:'TCP'});
+ const subjects=diagram.resources.filter(r=>subjectKinds.includes(r.kind));
+ const peers=diagram.resources.filter(r=>peerKinds.includes(r.kind));
+ const selectorFor=(id:string|undefined,types:Kind[]):ResourceSelector=>{
+  const resource=diagram.resources.find(r=>r.id===id&&types.includes(r.kind));
+  return resource?{kind:resource.kind,labels:resource.labels??'',scopeId:resource.parentId}:{kind:'Pod',labels:''};
+ };
+ const [p,setP]=useState<Policy>(existing??{id:uid(),subjectSelector:selectorFor(subject,subjectKinds),peerSelector:selectorFor(undefined,peerKinds),direction:'ingress',action:'allow',kind:'NetworkPolicy',transport:'TCP'});
  const [error,setError]=useState<string>();const patch=(v:Partial<Policy>)=>setP(a=>({...a,...v}));
- const subjects=diagram.resources.filter(r=>['Pod','Workload','Namespace'].includes(r.kind));
- const peers=diagram.resources.filter(r=>(isEndpoint(r)||r.kind==='Namespace')&&r.kind!=='Container');
- function save(){const clean=p.action==='default-deny'?{...p,peer:undefined,transport:undefined,port:undefined,method:undefined,path:undefined,host:undefined}:p;const err=policyError(diagram,clean);if(err)setError(err);else onSave(clean);}
- return <form onSubmit={e=>{e.preventDefault();save();}}>
+ const selectorMode=!!p.subjectSelector;
+ function save(){
+  const clean=p.action==='default-deny'?{...p,peer:undefined,peerSelector:undefined,transport:undefined,port:undefined,method:undefined,path:undefined,host:undefined}:p;
+  const err=policyError(diagram,clean);if(err)setError(err);else onSave(clean);
+ }
+ return <form autoComplete="off" onSubmit={e=>{e.preventDefault();save();}}>
   <Field label="Policy kind"><select value={p.kind} onChange={e=>patch({kind:e.target.value as Policy['kind'],method:undefined,path:undefined,host:undefined})}><option>NetworkPolicy</option><option>CiliumNetworkPolicy</option></select></Field>
   <Field label="Direction"><select value={p.direction} onChange={e=>patch({direction:e.target.value as Policy['direction']})}><option value="ingress">Ingress</option><option value="egress">Egress</option></select></Field>
-  <Field label="Rule"><select value={p.action} onChange={e=>patch({action:e.target.value as Policy['action']})}><option value="allow">Allow</option><option value="default-deny">Default deny</option></select></Field>
-  <EndpointSelect label="Subject" resources={subjects} value={p.subject} onChange={subject=>patch({subject})}/>
-  {p.action==='allow'&&<><EndpointSelect label={p.direction==='ingress'?'From peer':'To peer'} resources={peers} value={p.peer} onChange={peer=>patch({peer})}/>
+  <Field label="Rule"><select value={p.action} onChange={e=>patch({action:e.target.value as Policy['action'],...(e.target.value==='allow'&&selectorMode&&!p.peerSelector?{peerSelector:selectorFor(p.peer,peerKinds),peer:undefined}:{})})}><option value="allow">Allow</option><option value="default-deny">Default deny</option></select></Field>
+  {!selectorMode&&<button type="button" className="wide selector-convert" onClick={()=>patch({subject:undefined,peer:undefined,subjectSelector:selectorFor(p.subject,subjectKinds),peerSelector:p.peerSelector??selectorFor(p.peer,peerKinds)})}>Use label selectors</button>}
+  {p.subjectSelector?<SelectorForm label="Subject" diagram={diagram} value={p.subjectSelector} types={subjectKinds} onChange={subjectSelector=>patch({subjectSelector,subject:undefined})}/>:<EndpointSelect label="Subject" resources={subjects} value={p.subject} onChange={subject=>patch({subject})}/>}
+  {p.action==='allow'&&<>{selectorMode||p.peerSelector?<SelectorForm label={p.direction==='ingress'?'From peer':'To peer'} diagram={diagram} value={p.peerSelector??selectorFor(p.peer,peerKinds)} types={peerKinds.filter(k=>k!=='Node'||p.peerSelector?.kind==='Node')} onChange={peerSelector=>patch({peerSelector,peer:undefined})}/>:<EndpointSelect label={p.direction==='ingress'?'From peer':'To peer'} resources={peers} value={p.peer} onChange={peer=>patch({peer})}/>}
   <Field label="Transport"><select value={p.transport??''} onChange={e=>patch({transport:(e.target.value||undefined) as Transport|undefined})}><option value="">Any</option><option>TCP</option><option>UDP</option><option>SCTP</option></select></Field>
   <Field label="Destination port"><PortInput value={p.port} onChange={port=>patch({port})}/></Field>
   {p.kind==='CiliumNetworkPolicy'&&<><Field label="HTTP method"><input value={p.method??''} onChange={e=>patch({method:e.target.value})}/></Field><Field label="HTTP path"><input value={p.path??''} onChange={e=>patch({path:e.target.value})}/></Field><Field label="HTTP host"><input value={p.host??''} onChange={e=>patch({host:e.target.value})}/></Field></>}</>}

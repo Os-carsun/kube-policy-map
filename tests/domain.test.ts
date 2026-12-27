@@ -4,14 +4,16 @@ import {example} from '../src/domain/example';
 import {allowedParent,kinds} from '../src/domain/resources';
 import {connectionError, policyError, validateDiagram, removeResource, namespaceOf, absoluteBounds} from '../src/domain/rules';
 import {addResource,changeBounds} from '../src/domain/layout';
-import {visibleLinks} from '../src/diagram/mapper';
+import {visibleLinks,toEdges,toNodes} from '../src/diagram/mapper';
 import {defaultFilters} from '../src/domain/model';
 import {diagramSvg,mermaid} from '../src/export';
+import {parseLabels,matchResources} from '../src/domain/labels';
+import {policyMatches} from '../src/domain/policies';
 test('example passes structural checks',()=>{assert.deepEqual(validateDiagram(example),example);assert.equal(namespaceOf(example,'c1'),'ns1');assert.equal(absoluteBounds(example,'cluster').x,22);});
 test('only valid parents and types',()=>{assert.equal(allowedParent('Container',example.resources.find(r=>r.id==='pod1')),true);assert.equal(allowedParent('Cluster',example.resources.find(r=>r.id==='c1')),false);const d=structuredClone(example);d.resources[1].parentId='c1';assert.throws(()=>validateDiagram(d),/parent/);});
 test('localhost only joins containers within a pod',()=>{const d=structuredClone(example);assert.match(connectionError(d,{id:'local',source:'c1',target:'c2',kind:'Localhost'})??'',/same Pod/);const c={id:'c3',kind:'Container' as const,name:'Container C',parentId:'pod1',ports:[]};const next=addResource(d,c);assert.equal(connectionError(next,{id:'local',source:'c1',target:'c3',kind:'Localhost'}),undefined);});
 test('policy directions are independent and L7 requires Cilium',()=>{const d=structuredClone(example);assert.equal(policyError(d,d.policies[1]),undefined);assert.match(policyError(d,{...d.policies[1],method:'GET'})??'',/Cilium/);assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.category==='ingress').length,1);assert.equal(visibleLinks(d,{...defaultFilters,ingress:false}).filter(l=>l.category==='ingress').length,0);assert.equal(visibleLinks(d,{...defaultFilters,intra:false}).some(l=>l.id==='route1'),false);});
-test('deleting a resource removes descendants and references',()=>{const d=removeResource(example,'ns2');assert.equal(d.resources.some(r=>r.id==='c2'),false);assert.equal(d.policies.length,0);assert.equal(d.connections.length,0);validateDiagram(d);});
+test('deleting a resource removes descendants and references',()=>{const d=removeResource(example,'ns2');assert.equal(d.resources.some(r=>r.id==='c2'),false);assert.equal(d.policies.length,1);assert.equal(d.policies[0].id,'deny1');assert.equal(d.connections.length,0);validateDiagram(d);});
 test('adding and moving resources expands ancestor groups',()=>{const d=addResource(example,{id:'extra',kind:'Container',name:'Extra',parentId:'pod1',ports:[]});assert.ok(d.layout.pod1.height>d.layout.extra.y+d.layout.extra.height);const moved=changeBounds(d,'extra',{x:1000,y:1000});assert.ok(moved.layout.dc.width>1000);});
 test('export honors filters, escapes text, and keeps groups',()=>{const d={...example,title:'<Example>'};assert.ok(diagramSvg(d,defaultFilters).includes('&lt;Example&gt;'));assert.ok(mermaid(d,defaultFilters).includes('subgraph'));assert.ok(!mermaid(d,{...defaultFilters,traffic:false}).includes('HTTPS'));});
 
@@ -25,4 +27,35 @@ test('Node is not a new resource type, but legacy diagrams retain nodes and thei
  assert.equal(removed.resources.find(r=>r.id==='pod1')?.nodeId,undefined);
  assert.ok(!removed.connections.some(c=>c.id==='legacy-link'));
  validateDiagram(removed);
+});
+
+test('label rules match by kind, scope and all labels; edges update on label changes',()=>{
+ let d=structuredClone(example);
+ d=addResource(d,{id:'replica',kind:'Pod',name:'Replica',labels:'app=backend,tier=api',parentId:'ns2',ports:[]});
+ d=addResource(d,{id:'other',kind:'Pod',name:'Other namespace',labels:'app=backend,tier=api',parentId:'ns1',ports:[]});
+ const rule=d.policies.find(p=>p.id==='p1')!;
+ assert.deepEqual(policyMatches(d.resources,rule,'subject').map(r=>r.id),['pod2','replica']);
+ assert.deepEqual(matchResources(d.resources,{kind:'Pod',labels:'app=backend, tier=api',scopeId:'ns2'}).map(r=>r.id),['replica']);
+ const links=toEdges(d,defaultFilters,'p1').filter(e=>e.data?.policyId==='p1');
+ assert.equal(links.length,2);assert.ok(links.every(e=>e.selected));assert.notEqual(links[0].id,links[1].id);
+ d.resources.find(r=>r.id==='replica')!.labels='app=other';
+ assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.policyId==='p1').length,1);
+ d=removeResource(d,'pod2');
+ assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.policyId==='p1').length,0);
+ assert.ok(d.policies.some(p=>p.id==='p1'));
+ assert.equal(policyError(d,rule),undefined);
+ validateDiagram(d);
+});
+test('selector validation, legacy rules and default-deny rendering',()=>{
+ const d=structuredClone(example);
+ assert.throws(()=>parseLabels('app=a,app=b'),/unique/);
+ assert.match(policyError(d,{...d.policies[1],subjectSelector:{kind:'Pod',labels:''}})??'',/at least one/);
+ assert.match(policyError(d,{...d.policies[1],subjectSelector:{kind:'Pod',labels:'app=backend',scopeId:'missing'}})??'',/scope/);
+ assert.equal(toNodes(d).find(n=>n.id==='ns2')?.data.denies[0],'ingress');
+ assert.ok(diagramSvg(d,defaultFilters).includes('DENY ingress'));
+ assert.ok(mermaid(d,defaultFilters).includes('team=backend'));
+ d.policies=[{id:'old',subject:'pod1',peer:'pod2',direction:'egress',action:'allow',kind:'NetworkPolicy'}];
+ assert.deepEqual(validateDiagram(d),d);
+ assert.ok(visibleLinks(d,defaultFilters).some(l=>l.id==='old'&&l.source==='pod1'&&l.target==='pod2'));
+ assert.equal(removeResource(d,'pod2').policies.length,0);
 });
