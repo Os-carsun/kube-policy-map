@@ -1,6 +1,6 @@
 # Connection model
 
-A connection describes a user-defined traffic path. It has a source, a target, a transport protocol, and an optional destination port. An application protocol can add more detail.
+A connection describes a user-defined traffic path. It has a source, a target, and optional transport protocol and destination port. An application protocol can add more detail.
 
 | Connection type | Properties |
 | --- | --- |
@@ -10,7 +10,8 @@ A connection describes a user-defined traffic path. It has a source, a target, a
 | HTTP or HTTPS | Port, method, path, host |
 | gRPC | Port, service, method |
 | Localhost | Port, protocol |
-| Generic | Label, description |
+| Generic | Label |
+| Routing | Label |
 
 Transport protocols and application protocols are separate fields. For example, a connection can use TCP with HTTP metadata. Generic connections do not require a protocol.
 

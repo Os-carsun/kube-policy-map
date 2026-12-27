@@ -1,0 +1,26 @@
+{
+  "name": "kube-policy-map",
+  "version": "0.1.0",
+  "description": "A browser-based diagram editor for Kubernetes infrastructure, network connections, and policies.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@xyflow/react": "^12.10.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vite": "^7.3.8"
+  },
+  "private": true
+}

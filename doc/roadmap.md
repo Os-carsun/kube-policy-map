@@ -9,7 +9,7 @@
 - Show listening ports, rule criteria, and default deny markers.
 - Filter ingress, egress, and links within a namespace.
 - Save diagrams in Local Storage and import or export JSON.
-- Export PNG, SVG, and Mermaid. Test SVG export with custom nodes.
+- Export PNG, SVG, and Mermaid.
 - Deploy the static editor to GitHub Pages.
 
 ## Later

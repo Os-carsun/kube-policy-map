@@ -2,11 +2,34 @@
 
 A browser-based diagram editor for Kubernetes infrastructure, network connections, and policies.
 
-The editor will let users build diagrams from typed resources, such as datacenters, clusters, namespaces, Pods, and containers. Users define connections and policy rules by hand and export diagrams for documentation.
+## Run locally
 
-## Project status
+```sh
+npm ci
+npm run dev
+```
 
-Design stage. The editor is not yet implemented.
+Open the URL printed by Vite.
+
+## Use the editor
+
+- Add resources from the toolbar or explorer. Choose a valid parent.
+- Drag or resize resources. Select them to edit properties.
+- Add a connection from the toolbar or drag between connection handles.
+- Define ingress and egress rules separately from traffic connections.
+- Filter links to focus on the part of the diagram you need.
+- Export JSON backups, SVG or PNG images, and Mermaid diagrams.
+
+Diagrams stay in the browser. This tool does not validate Kubernetes policies or check network reachability.
+
+## Development
+
+```sh
+npm test
+npm run build
+```
+
+GitHub Actions builds and deploys the static site to GitHub Pages.
 
 ## Design
 

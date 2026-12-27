@@ -36,4 +36,4 @@ The editor checks basic structure and references. It does not evaluate whether t
 
 Use one page with a resource panel, a canvas, a property panel, and a toolbar. Support drag, zoom, pan, and fit to view.
 
-Save diagrams locally and support JSON import and export. The target export formats are PNG, SVG, and Mermaid. Verify SVG export with custom React Flow nodes before choosing an export method.
+Save diagrams locally and support JSON import and export. Export PNG, SVG, and Mermaid from the domain model and layout. SVG and PNG use a standalone renderer, so exported styling may differ from the editor.
