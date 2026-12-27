@@ -19,8 +19,8 @@ Open the URL printed by Vite.
 - Add a connection from the toolbar.
 - Collapse the Explorer and Properties panels to give the canvas more room.
 - Define ingress and egress rules separately from traffic connections.
-- Filter links to focus on the part of the diagram you need.
-- Export JSON backups, SVG or PNG images, and Mermaid diagrams.
+- Use the Show options in the toolbar to focus on the links you need.
+- Export JSON, SVG or PNG images, and Mermaid diagrams. The Export menu chooses which links to include: traffic connections, ingress rules, egress rules, or any mix.
 
 Diagrams stay in the browser. This tool does not validate Kubernetes policies or check network reachability.
 

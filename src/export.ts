@@ -65,9 +65,13 @@ export function diagramSvg(d:Diagram,f:Filters){
  }
  return parts.join('')+'</g></svg>';
 }
+/** The diagram with only the chosen kinds of links: connections for traffic, policy rules by direction. */
+export function selectLinks(d:Diagram,f:Filters):Diagram{
+ return {...d,connections:f.traffic?d.connections:[],policies:d.policies.filter(p=>f[p.direction])};
+}
 export async function exportDiagram(d:Diagram,f:Filters,format:'json'|'mermaid'|'svg'|'png'){
  const filename=d.title.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'diagram';
- if(format==='json')return download(JSON.stringify(d,null,2),'application/json',filename+'.json');
+ if(format==='json')return download(JSON.stringify(selectLinks(d,f),null,2),'application/json',filename+'.json');
  if(format==='mermaid')return download(mermaid(d,f),'text/plain',filename+'.mmd');
  const svg=diagramSvg(d,f);
  if(format==='svg')return download(svg,'image/svg+xml',filename+'.svg');

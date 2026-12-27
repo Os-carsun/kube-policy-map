@@ -8,7 +8,7 @@ import {visibleLinks,toEdges,toNodes,policyGates,type Link} from '../src/diagram
 const ofPolicy=(l:Link,id:string)=>l.policyId===id||l.pairedPolicyId===id;
 const onSide=(l:Link,dir:'ingress'|'egress')=>l.category===dir||l.category==='pair';
 import {defaultFilters} from '../src/domain/model';
-import {diagramSvg,mermaid} from '../src/export';
+import {diagramSvg,mermaid,selectLinks} from '../src/export';
 import {parseLabels,matchResources} from '../src/domain/labels';
 import {policyMatches} from '../src/domain/policies';
 test('example passes structural checks',()=>{assert.deepEqual(validateDiagram(example),example);assert.equal(namespaceOf(example,'c1'),'ns1');assert.equal(absoluteBounds(example,'cluster').x,22);});
@@ -140,4 +140,16 @@ test('egress and ingress rules that select the same traffic at different levels 
  assert.deepEqual(pair.via,{source:'pod1',target:'pod2'});
  assert.equal(pair.label,'tcp:8443');assert.match(pair.detail,/ · Pod A → Pod B$/);
  assert.ok(toEdges(d,defaultFilters,'pod2').some(e=>e.id===pair.id),'focus on the narrower pod keeps the link');
+});
+
+test('exports can keep only connections or only policy rules',()=>{
+ const d=structuredClone(example);
+ const traffic=selectLinks(d,{...defaultFilters,ingress:false,egress:false});
+ assert.equal(traffic.policies.length,0);assert.equal(traffic.connections.length,d.connections.length);
+ const policies=selectLinks(d,{...defaultFilters,traffic:false});
+ assert.equal(policies.connections.length,0);assert.equal(policies.policies.length,d.policies.length);
+ const ingress=selectLinks(d,{...defaultFilters,traffic:false,egress:false});
+ assert.ok(ingress.policies.length>0&&ingress.policies.every(p=>p.direction==='ingress'));
+ assert.deepEqual(validateDiagram(policies),policies);
+ assert.ok(!diagramSvg(d,{...defaultFilters,ingress:false,egress:false}).includes('>INGRESS</text>'));
 });
