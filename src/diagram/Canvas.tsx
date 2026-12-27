@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Diagram, Filters } from '../domain/model';
 import { ResourceNode } from './ResourceNode';
 import { PolicyEdge } from './PolicyEdge';
-import { toNodes, toEdges, policyGates, gateDenies, type ResourceNode as Node } from './mapper';
+import { toNodes, toEdges, withGateData, type ResourceNode as Node } from './mapper';
 import { applyLayoutChanges, updateLayoutNodes, type LayoutInteraction } from './interaction';
 import '@xyflow/react/dist/style.css';
 
@@ -29,10 +29,11 @@ export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onConne
    interaction.current={diagram,active:new Set()};
    // The live nodes already have the final geometry. Do not recreate them on drop.
    if(!isLayoutCommit){setNodes(toNodes(diagram,selected,filters));return;}
+   // A move can change which side faces a gate's peers.
+   setNodes(old=>withGateData(old,diagram,filters));
   }
   if(filtersChanged){
-    const gates=policyGates(diagram,filters);
-    setNodes(old=>old.map(n=>({...n,selected:n.id===selected,data:{...n.data,gates:gates.get(n.id)??{},denies:gateDenies(gates.get(n.id)??{})}})));
+    setNodes(old=>withGateData(old,diagram,filters).map(n=>({...n,selected:n.id===selected})));
     return;
   }
   setNodes(old=>{

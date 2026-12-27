@@ -4,7 +4,9 @@ import {example} from '../src/domain/example';
 import {allowedParent,kinds} from '../src/domain/resources';
 import {connectionError, policyError, validateDiagram, removeResource, namespaceOf, absoluteBounds} from '../src/domain/rules';
 import {addResource,changeBounds} from '../src/domain/layout';
-import {visibleLinks,toEdges,toNodes,policyGates} from '../src/diagram/mapper';
+import {visibleLinks,toEdges,toNodes,policyGates,type Link} from '../src/diagram/mapper';
+const ofPolicy=(l:Link,id:string)=>l.policyId===id||l.pairedPolicyId===id;
+const onSide=(l:Link,dir:'ingress'|'egress')=>l.category===dir||l.category==='pair';
 import {defaultFilters} from '../src/domain/model';
 import {diagramSvg,mermaid} from '../src/export';
 import {parseLabels,matchResources} from '../src/domain/labels';
@@ -12,7 +14,7 @@ import {policyMatches} from '../src/domain/policies';
 test('example passes structural checks',()=>{assert.deepEqual(validateDiagram(example),example);assert.equal(namespaceOf(example,'c1'),'ns1');assert.equal(absoluteBounds(example,'cluster').x,22);});
 test('only valid parents and types',()=>{assert.equal(allowedParent('Container',example.resources.find(r=>r.id==='pod1')),true);assert.equal(allowedParent('Cluster',example.resources.find(r=>r.id==='c1')),false);const d=structuredClone(example);d.resources[1].parentId='c1';assert.throws(()=>validateDiagram(d),/parent/);});
 test('localhost only joins containers within a pod',()=>{const d=structuredClone(example);assert.match(connectionError(d,{id:'local',source:'c1',target:'c2',kind:'Localhost'})??'',/same Pod/);const c={id:'c3',kind:'Container' as const,name:'Container C',parentId:'pod1',ports:[]};const next=addResource(d,c);assert.equal(connectionError(next,{id:'local',source:'c1',target:'c3',kind:'Localhost'}),undefined);});
-test('policy directions are independent and L7 requires Cilium',()=>{const d=structuredClone(example);assert.equal(policyError(d,d.policies[1]),undefined);assert.match(policyError(d,{...d.policies[1],method:'GET'})??'',/Cilium/);assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.category==='ingress').length,3);assert.equal(visibleLinks(d,{...defaultFilters,ingress:false}).filter(l=>l.category==='ingress').length,0);assert.equal(visibleLinks(d,{...defaultFilters,intra:false}).some(l=>l.id==='route1'),false);});
+test('policy directions are independent and L7 requires Cilium',()=>{const d=structuredClone(example);assert.equal(policyError(d,d.policies[1]),undefined);assert.match(policyError(d,{...d.policies[1],method:'GET'})??'',/Cilium/);assert.equal(visibleLinks(d,defaultFilters).filter(l=>onSide(l,'ingress')).length,3);assert.equal(visibleLinks(d,{...defaultFilters,ingress:false}).filter(l=>onSide(l,'ingress')).length,0);assert.equal(visibleLinks(d,{...defaultFilters,intra:false}).some(l=>l.id==='route1'),false);});
 test('deleting a resource removes descendants and references',()=>{const d=removeResource(example,'ns2');assert.equal(d.resources.some(r=>r.id==='c2'),false);assert.deepEqual(d.policies.map(p=>p.id),['deny1','deny2']);assert.equal(d.connections.length,0);validateDiagram(d);});
 test('adding and moving resources expands ancestor groups',()=>{const d=addResource(example,{id:'extra',kind:'Container',name:'Extra',parentId:'pod1',ports:[]});assert.ok(d.layout.pod1.height>d.layout.extra.y+d.layout.extra.height);const moved=changeBounds(d,'extra',{x:1000,y:1000});assert.ok(moved.layout.dc.width>1000);});
 test('export honors filters, escapes text, and keeps groups',()=>{const d={...example,title:'<Example>'};assert.ok(diagramSvg(d,defaultFilters).includes('&lt;Example&gt;'));assert.ok(mermaid(d,defaultFilters).includes('subgraph'));assert.ok(!mermaid(d,{...defaultFilters,traffic:false}).includes('HTTPS'));});
@@ -36,12 +38,12 @@ test('label rules match by kind, scope and all labels; edges update on label cha
  const rule=d.policies.find(p=>p.id==='p1')!;
  assert.deepEqual(policyMatches(d.resources,rule,'subject').map(r=>r.id),['pod2','replica']);
  assert.deepEqual(matchResources(d.resources,{kind:'Pod',labels:'app=backend, tier=api',scopeId:'ns2'}).map(r=>r.id),['replica']);
- const links=toEdges(d,defaultFilters,'p1').filter(e=>e.data?.policyId==='p1');
+ const links=toEdges(d,defaultFilters,'p1').filter(e=>ofPolicy(e.data as Link,'p1'));
  assert.equal(links.length,2);assert.ok(links.every(e=>e.selected));assert.notEqual(links[0].id,links[1].id);
  d.resources.find(r=>r.id==='replica')!.labels='app=other';
- assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.policyId==='p1').length,1);
+ assert.equal(visibleLinks(d,defaultFilters).filter(l=>ofPolicy(l,'p1')).length,1);
  d=removeResource(d,'pod2');
- assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.policyId==='p1').length,0);
+ assert.equal(visibleLinks(d,defaultFilters).filter(l=>ofPolicy(l,'p1')).length,0);
  assert.ok(d.policies.some(p=>p.id==='p1'));
  assert.equal(policyError(d,rule),undefined);
  validateDiagram(d);
@@ -63,9 +65,9 @@ test('selector validation, legacy rules and default-deny rendering',()=>{
 test('ingress and egress attach to their subject gate only and follow filters',()=>{
  const d=structuredClone(example);
  const edges=toEdges(d,defaultFilters);
- const ingress=edges.find(e=>e.data?.policyId==='p1')!,egress=edges.find(e=>e.data?.policyId==='p2')!;
+ const ingress=edges.find(e=>e.data?.policyId==='p3')!,egress=edges.find(e=>e.data?.policyId==='p5')!;
  assert.equal(ingress.target,'pod2');assert.equal(ingress.targetHandle,'policy-ingress');assert.notEqual(ingress.sourceHandle,'policy-egress');
- assert.equal(egress.source,'pod1');assert.equal(egress.sourceHandle,'policy-egress');assert.notEqual(egress.targetHandle,'policy-ingress');
+ assert.equal(egress.source,'pod2');assert.equal(egress.sourceHandle,'policy-egress');assert.notEqual(egress.targetHandle,'policy-ingress');
  assert.ok(String(ingress.data?.label).includes('NP'));
  const gates=policyGates(d,defaultFilters);
  assert.equal(gates.get('pod2')?.ingress?.length,3);assert.equal(gates.get('pod1')?.egress?.length,1);
@@ -92,6 +94,28 @@ test('default deny directions coexist and are filtered independently',()=>{
  assert.ok(diagramSvg(d,defaultFilters).includes('DENY IN')&&diagramSvg(d,defaultFilters).includes('DENY OUT'));
  assert.ok(!diagramSvg(d,ingressOnly).includes('DENY OUT'));
  assert.ok(!diagramSvg(d,egressOnly).includes('DENY IN'));
- assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.category==='egress').length,3);
- assert.equal(visibleLinks(d,defaultFilters).filter(l=>l.category==='ingress').length,3);
+ assert.equal(visibleLinks(d,defaultFilters).filter(l=>onSide(l,'egress')).length,3);
+ assert.equal(visibleLinks(d,defaultFilters).filter(l=>onSide(l,'ingress')).length,3);
+});
+
+test('matching egress and ingress rules are drawn as one link between both gates',()=>{
+ const d=structuredClone(example);
+ const pairs=visibleLinks(d,defaultFilters).filter(l=>l.category==='pair');
+ assert.deepEqual(pairs.map(l=>[l.policyId,l.pairedPolicyId,l.source,l.target]),[['p2','p1','pod1','pod2'],['p4','p6','pod2','pod3']]);
+ const edge=toEdges(d,defaultFilters,'p1').find(e=>e.data?.category==='pair'&&e.data?.pairedPolicyId==='p1')!;
+ assert.equal(edge.sourceHandle,'policy-egress');assert.equal(edge.targetHandle,'policy-ingress');assert.ok(edge.selected);
+ assert.match(mermaid(d,defaultFilters),/_egress -- "NP · TCP 8443" -->  n\d+_ingress/);
+ d.policies.find(p=>p.id==='p1')!.port=9443;
+ assert.ok(!visibleLinks(d,defaultFilters).some(l=>ofPolicy(l,'p1')&&l.category==='pair'));
+ const egressOnly=visibleLinks(structuredClone(example),{...defaultFilters,ingress:false});
+ assert.ok(egressOnly.every(l=>l.category!=='pair')&&egressOnly.some(l=>l.policyId==='p2'));
+});
+
+test('gates sit on the side that faces their peers',()=>{
+ const d=structuredClone(example);
+ assert.deepEqual(toNodes(d).find(n=>n.id==='pod2')!.data.sides,{ingress:'left',egress:'right'});
+ d.layout.ns1.x=1700;
+ assert.deepEqual(toNodes(d).find(n=>n.id==='pod2')!.data.sides,{ingress:'right',egress:'right'});
+ assert.equal(toNodes(d).find(n=>n.id==='pod1')!.data.sides.egress,'left');
+ assert.ok(diagramSvg(d,defaultFilters).includes('>EGRESS</text>'));
 });
