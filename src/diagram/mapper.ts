@@ -9,7 +9,9 @@ export type ResourceNode = Node<ResourceNodeData,'resource'>;
 export type LinkCategory = 'traffic'|'ingress'|'egress'|'pair';
 export type Link = {id:string;policyId?:string;pairedPolicyId?:string;source:string;target:string;label:string;color:string;dash?:string;category:LinkCategory;offset:number};
 export const colors = {traffic:'#4673cb',ingress:'#168963',egress:'#ae6b24',pair:'#7a5aa6'};
-export const gateGeometry = {width:54,height:20,position:{ingress:.75,egress:.88}};
+export const gateGeometry = {width:54,height:20,position:{ingress:.75,egress:.88},groupTop:{ingress:64,egress:90}};
+// Groups keep their gates under the title, so tall groups do not push them to the bottom.
+export const gateOffsetY=(height:number,dir:Direction,group:boolean)=>group?Math.min(gateGeometry.groupTop[dir],height*gateGeometry.position[dir]):height*gateGeometry.position[dir];
 export type PolicyGates = Partial<Record<Direction,Policy[]>>;
 export type GateSide = 'left'|'right';
 export type GateSides = Partial<Record<Direction,GateSide>>;
@@ -87,8 +89,14 @@ export function linkHandles(d:Diagram, l:Link){
  return normal;
 }
 export const linkSelected=(l:Link,selected?:string)=>!!selected&&(l.policyId??l.id)===selected||!!selected&&l.pairedPolicyId===selected;
+// With a resource selected, keep only links that start or end at it or at one of its descendants.
+export function focusLinks(d:Diagram,links:Link[],selected?:string):Link[]{
+  if(!selected||!d.resources.some(r=>r.id===selected))return links;
+  const inFocus=(id:string)=>ancestors(d.resources,id).some(r=>r.id===selected);
+  return links.filter(l=>inFocus(l.source)||inFocus(l.target));
+}
 export function toEdges(d:Diagram,f:Filters,selected?:string):Edge[]{
- return visibleLinks(d,f).map(l=>({id:l.id,source:l.source,target:l.target,type:'policy',...linkHandles(d,l),selected:linkSelected(l,selected),
+ return focusLinks(d,visibleLinks(d,f),selected).map(l=>({id:l.id,source:l.source,target:l.target,type:'policy',...linkHandles(d,l),selected:linkSelected(l,selected),
  markerEnd:{type:MarkerType.ArrowClosed,color:l.color,width:16,height:16},style:{stroke:l.color,strokeWidth:linkSelected(l,selected)?3:1.7,strokeDasharray:l.dash},
  data:l,zIndex:20}));
 }
