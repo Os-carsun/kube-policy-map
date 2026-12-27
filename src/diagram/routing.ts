@@ -1,70 +1,131 @@
-// Orthogonal link routing that keeps links off unrelated resources.
-// Links run on a sparse grid built from obstacle edges and pick the shortest path with the fewest bends.
+// Orthogonal link routing that keeps links off resources and away from each other.
+// All links share one sparse grid built from obstacle edges plus parallel lanes beside them. Links are routed one
+// after another, shortest first; a link pays extra for bends, for running along an earlier link and for crossing one.
 export type Side = 'left'|'right'|'top'|'bottom';
 export interface Point {x:number;y:number}
 export interface Box {x:number;y:number;width:number;height:number}
-export const routeGeometry = {margin:14, stub:18, bend:60, corner:8};
+export interface Obstacle extends Box {margin:number}
+/** A place where a link may attach: a point on a resource or gate edge and the side it leaves through. */
+export interface Endpoint {point:Point;side:Side}
+export interface RouteRequest {id:string;starts:Endpoint[];ends:Endpoint[];obstacles:Obstacle[]}
+export interface Route {points:Point[];start:Endpoint;end:Endpoint}
+export const routeGeometry = {margin:14, tight:4, stub:18, lane:10, lanes:2, bend:60, overlap:160, cross:90, corner:8};
 type Dir = 0|1|2|3; // right, down, left, up
 const sideDir:Record<Side,Dir> = {right:0,bottom:1,left:2,top:3};
 const unit:Record<Dir,Point> = {0:{x:1,y:0},1:{x:0,y:1},2:{x:-1,y:0},3:{x:0,y:-1}};
 const move=(p:Point,side:Side,d:number):Point=>({x:p.x+unit[sideDir[side]].x*d,y:p.y+unit[sideDir[side]].y*d});
 const inside=(p:Point,b:Box)=>p.x>b.x&&p.x<b.x+b.width&&p.y>b.y&&p.y<b.y+b.height;
+const grow=(o:Obstacle):Box=>({x:o.x-o.margin,y:o.y-o.margin,width:o.width+2*o.margin,height:o.height+2*o.margin});
+const distance=(a:Point,b:Point)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
 
-class Heap<T> {
-  private items:{key:number;value:T}[]=[];
-  get size(){return this.items.length;}
-  push(key:number,value:T){const a=this.items;a.push({key,value});let i=a.length-1;while(i>0){const p=(i-1)>>1;if(a[p].key<=a[i].key)break;[a[p],a[i]]=[a[i],a[p]];i=p;}}
-  pop():T{const a=this.items,top=a[0],last=a.pop()!;if(a.length){a[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<a.length&&a[l].key<a[m].key)m=l;if(r<a.length&&a[r].key<a[m].key)m=r;if(m===i)break;[a[m],a[i]]=[a[i],a[m]];i=m;}}return top.value;}
+class Heap {
+  private keys:number[]=[];private values:number[]=[];
+  get size(){return this.keys.length;}
+  push(key:number,value:number){const k=this.keys,v=this.values;k.push(key);v.push(value);let i=k.length-1;while(i>0){const p=(i-1)>>1;if(k[p]<=k[i])break;[k[p],k[i]]=[k[i],k[p]];[v[p],v[i]]=[v[i],v[p]];i=p;}}
+  pop():number{const k=this.keys,v=this.values,top=v[0],lk=k.pop()!,lv=v.pop()!;if(k.length){k[0]=lk;v[0]=lv;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<k.length&&k[l]<k[m])m=l;if(r<k.length&&k[r]<k[m])m=r;if(m===i)break;[k[m],k[i]]=[k[i],k[m]];[v[m],v[i]]=[v[i],v[m]];i=m;}}return top;}
 }
 
-/** Route from start (leaving through startSide) to end (entering through endSide) around the obstacles. */
-export function route(start:Point,startSide:Side,end:Point,endSide:Side,obstacles:Box[]):Point[]{
-  const {margin,stub,bend}=routeGeometry;
-  const s=move(start,startSide,stub),e=move(end,endSide,stub);
-  const boxes=obstacles.map(b=>({x:b.x-margin,y:b.y-margin,width:b.width+2*margin,height:b.height+2*margin}))
-    .filter(b=>!inside(s,b)&&!inside(e,b)&&!inside(start,b)&&!inside(end,b));
-  const xs=[...new Set([s.x,e.x,...boxes.flatMap(b=>[b.x,b.x+b.width])])].sort((a,b)=>a-b);
-  const ys=[...new Set([s.y,e.y,...boxes.flatMap(b=>[b.y,b.y+b.height])])].sort((a,b)=>a-b);
+export function routeAll(requests:RouteRequest[]):Map<string,Route>{
+  const {stub,lane,lanes,bend,overlap,cross}=routeGeometry;
+  const result=new Map<string,Route>();
+  if(!requests.length)return result;
+  const xset=new Set<number>(),yset=new Set<number>();
+  for(const r of requests){
+    for(const c of [...r.starts,...r.ends]){const s=move(c.point,c.side,stub);xset.add(s.x);yset.add(s.y);}
+    for(const o of r.obstacles){
+      const b=grow(o);
+      for(let k=0;k<=lanes;k++){xset.add(b.x-k*lane);xset.add(b.x+b.width+k*lane);yset.add(b.y-k*lane);yset.add(b.y+b.height+k*lane);}
+    }
+  }
+  const xs=[...xset].sort((a,b)=>a-b),ys=[...yset].sort((a,b)=>a-b);
   const xi=new Map(xs.map((x,i)=>[x,i])),yi=new Map(ys.map((y,i)=>[y,i]));
-  const W=xs.length,H=ys.length;
-  // Grid lines include every box edge, so a cell or segment is either fully inside a box or fully outside.
-  const blockedPoint=new Uint8Array(W*H),blockedH=new Uint8Array(W*H),blockedV=new Uint8Array(W*H);
-  for(const b of boxes){
-    const x0=xi.get(b.x)!,x1=xi.get(b.x+b.width)!,y0=yi.get(b.y)!,y1=yi.get(b.y+b.height)!;
-    for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
-      const inX=i>x0&&i<x1,inY=j>y0&&j<y1;
-      if(inX&&inY)blockedPoint[j*W+i]=1;
-      if(inY&&i<x1)blockedH[j*W+i]=1;
-      if(inX&&j<y1)blockedV[j*W+i]=1;
+  const W=xs.length,H=ys.length,N=W*H;
+  const at=(p:Point)=>yi.get(p.y)!*W+xi.get(p.x)!;
+  const usedH=new Uint8Array(N),usedV=new Uint8Array(N),throughH=new Uint8Array(N),throughV=new Uint8Array(N);
+  const blockedPoint=new Uint8Array(N),blockedH=new Uint8Array(N),blockedV=new Uint8Array(N);
+  const cost=new Float64Array(N*4),prev=new Int32Array(N*4);
+  const span=(r:RouteRequest)=>Math.min(...r.starts.flatMap(s=>r.ends.map(e=>distance(s.point,e.point))));
+  const order=requests.map((_,i)=>i).sort((a,b)=>span(requests[a])-span(requests[b])||requests[a].id.localeCompare(requests[b].id));
+  const mark=(obstacles:Obstacle[],skip:(b:Box)=>boolean)=>{
+    blockedPoint.fill(0);blockedH.fill(0);blockedV.fill(0);
+    // Grid lines include every grown box edge, so a cell or segment is either fully inside a box or fully outside.
+    for(const o of obstacles){
+      const b=grow(o);if(skip(b))continue;
+      const x0=xi.get(b.x)!,x1=xi.get(b.x+b.width)!,y0=yi.get(b.y)!,y1=yi.get(b.y+b.height)!;
+      for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
+        const inX=i>x0&&i<x1,inY=j>y0&&j<y1,idx=j*W+i;
+        if(inX&&inY)blockedPoint[idx]=1;
+        if(inY&&i<x1)blockedH[idx]=1;
+        if(inX&&j<y1)blockedV[idx]=1;
+      }
     }
-  }
-  const startIdx=yi.get(s.y)!*W+xi.get(s.x)!,endIdx=yi.get(e.y)!*W+xi.get(e.x)!;
-  const firstDir=sideDir[startSide],lastDir=((sideDir[endSide]+2)%4) as Dir;
-  const cost=new Float64Array(W*H*4).fill(Infinity),prev=new Int32Array(W*H*4).fill(-1);
-  const heap=new Heap<number>();
-  const h=(idx:number)=>Math.abs(xs[idx%W]-e.x)+Math.abs(ys[Math.floor(idx/W)]-e.y);
-  cost[startIdx*4+firstDir]=0;heap.push(h(startIdx),startIdx*4+firstDir);
-  let found=-1;
-  while(heap.size){
-    const state=heap.pop(),idx=state>>2,dir=(state&3) as Dir,c=cost[state];
-    if(idx===endIdx){found=state;break;}
-    const i=idx%W,j=Math.floor(idx/W);
-    for(const nd of [0,1,2,3] as Dir[]){
-      if(nd===((dir+2)%4))continue;
-      const ni=i+unit[nd].x,nj=j+unit[nd].y;
-      if(ni<0||nj<0||ni>=W||nj>=H)continue;
-      const nIdx=nj*W+ni;
-      if(blockedPoint[nIdx])continue;
-      if(nd===0&&blockedH[idx]||nd===2&&blockedH[nIdx]||nd===1&&blockedV[idx]||nd===3&&blockedV[nIdx])continue;
-      const next=nIdx*4+nd;
-      const nc=c+Math.abs(xs[ni]-xs[i])+Math.abs(ys[nj]-ys[j])+(nd!==dir?bend:0)+(nIdx===endIdx&&nd!==lastDir?bend:0);
-      if(nc<cost[next]){cost[next]=nc;prev[next]=state;heap.push(nc+h(nIdx),next);}
+  };
+  for(const k of order){
+    const r=requests[k];
+    const stubOf=(c:Endpoint)=>move(c.point,c.side,stub);
+    mark(r.obstacles,()=>false);
+    let starts=r.starts.filter(c=>!blockedPoint[at(stubOf(c))]),ends=r.ends.filter(c=>!blockedPoint[at(stubOf(c))]);
+    if(!starts.length||!ends.length){
+      // No free attachment point: ignore the obstacles that cover one.
+      const stubs=[...r.starts,...r.ends].map(stubOf);
+      mark(r.obstacles,b=>stubs.some(s=>inside(s,b)));
+      starts=r.starts;ends=r.ends;
     }
+    const endDir=new Map<number,{dir:Dir;end:Endpoint}>();
+    for(const c of ends){const idx=at(stubOf(c));if(!endDir.has(idx))endDir.set(idx,{dir:((sideDir[c.side]+2)%4) as Dir,end:c});}
+    const endStubs=ends.map(stubOf);
+    const h=(idx:number)=>{const p={x:xs[idx%W],y:ys[(idx/W)|0]};let best=Infinity;for(const e of endStubs)best=Math.min(best,distance(p,e));return best;};
+    cost.fill(Infinity);prev.fill(-1);
+    const heap=new Heap(),root=new Map<number,Endpoint>();
+    for(const c of starts){const state=at(stubOf(c))*4+sideDir[c.side];if(cost[state]===0)continue;cost[state]=0;root.set(state,c);heap.push(h(state>>2),state);}
+    let found=-1;
+    while(heap.size){
+      const state=heap.pop(),idx=state>>2,dir=(state&3) as Dir,c=cost[state];
+      if(endDir.has(idx)){found=state;break;}
+      const i=idx%W,j=(idx/W)|0;
+      for(let nd=0 as Dir;nd<4;nd=(nd+1) as Dir){
+        if(nd===((dir+2)%4))continue;
+        const ni=i+unit[nd].x,nj=j+unit[nd].y;
+        if(ni<0||nj<0||ni>=W||nj>=H)continue;
+        const nIdx=nj*W+ni;
+        if(blockedPoint[nIdx])continue;
+        const horizontal=nd===0||nd===2,edge=nd===0||nd===1?idx:nIdx;
+        if(horizontal?blockedH[edge]:blockedV[edge])continue;
+        const len=Math.abs(xs[ni]-xs[i])+Math.abs(ys[nj]-ys[j]);
+        let nc=c+len+(nd!==dir?bend:0);
+        if(horizontal?usedH[edge]:usedV[edge])nc+=overlap+len;
+        if(horizontal?throughV[nIdx]:throughH[nIdx])nc+=cross;
+        const target=endDir.get(nIdx);
+        if(target&&target.dir!==nd)nc+=bend;
+        const next=nIdx*4+nd;
+        if(nc<cost[next]){cost[next]=nc;prev[next]=state;heap.push(nc+h(nIdx),next);}
+      }
+    }
+    if(found<0){
+      const s=starts[0],e=ends[0],a=stubOf(s),b=stubOf(e);
+      result.set(r.id,{points:[s.point,a,{x:b.x,y:a.y},b,e.point],start:s,end:e});
+      continue;
+    }
+    const states:number[]=[];for(let st=found;st>=0;st=prev[st])states.unshift(st);
+    const start=root.get(states[0])!,end=endDir.get(found>>2)!.end;
+    const points:Point[]=[start.point];
+    for(let n=0;n<states.length;n++){
+      const idx=states[n]>>2;points.push({x:xs[idx%W],y:ys[(idx/W)|0]});
+      if(n>0){
+        const a=states[n-1]>>2,dir=states[n]&3;
+        if(dir===0||dir===2){usedH[Math.min(a,idx)]=1;throughH[idx]=1;throughH[a]=1;}
+        else{usedV[Math.min(a,idx)]=1;throughV[idx]=1;throughV[a]=1;}
+      }
+    }
+    points.push(end.point);
+    result.set(r.id,{points:simplify(points),start,end});
   }
-  const middle:Point[]=[];
-  if(found<0)middle.push(s,{x:e.x,y:s.y},e);
-  else for(let st=found;st>=0;st=prev[st])middle.unshift({x:xs[(st>>2)%W],y:ys[Math.floor((st>>2)/W)]});
-  return simplify([start,...middle,end]);
+  return result;
+}
+
+/** Route one link between two fixed endpoints around boxes with the default margin. */
+export function route(start:Point,startSide:Side,end:Point,endSide:Side,obstacles:Box[]):Point[]{
+  return routeAll([{id:'link',starts:[{point:start,side:startSide}],ends:[{point:end,side:endSide}],obstacles:obstacles.map(b=>({...b,margin:routeGeometry.margin}))}]).get('link')!.points;
 }
 
 /** Drop repeated and collinear points. */
@@ -78,7 +139,18 @@ export function simplify(points:Point[]):Point[]{
   return out;
 }
 
-/** SVG path with rounded corners, and the middle of the longest segment for the label. */
+/** Replace the route ends with the rendered handle positions and keep every segment axis-aligned. */
+export function attachEnds(points:Point[],start:Point,end:Point):Point[]{
+  const p=[start,...points.slice(1,-1),end],out:Point[]=[p[0]];
+  for(let k=1;k<p.length;k++){
+    const a=out[out.length-1],b=p[k];
+    if(a.x!==b.x&&a.y!==b.y)out.push(k===1?{x:b.x,y:a.y}:{x:a.x,y:b.y});
+    out.push(b);
+  }
+  return simplify(out);
+}
+
+/** SVG path with rounded corners. The label sits on the longest horizontal segment, which has room for text. */
 export function polylinePath(points:Point[]):{path:string;x:number;y:number}{
   const r=routeGeometry.corner;
   let path=`M ${points[0].x},${points[0].y}`;
@@ -89,19 +161,10 @@ export function polylinePath(points:Point[]):{path:string;x:number;y:number}{
     path+=` L ${p1.x},${p1.y} Q ${b.x},${b.y} ${p2.x},${p2.y}`;
   }
   const last=points[points.length-1];path+=` L ${last.x},${last.y}`;
-  let best=0,label={x:points[0].x,y:points[0].y};
+  let best=-1,label={x:points[0].x,y:points[0].y};
   for(let k=1;k<points.length;k++){
-    const a=points[k-1],b=points[k],len=Math.abs(b.x-a.x)+Math.abs(b.y-a.y);
-    if(len>best){best=len;label={x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
+    const a=points[k-1],b=points[k],len=Math.abs(b.x-a.x)+Math.abs(b.y-a.y),score=len*(a.y===b.y?3:1);
+    if(score>best){best=score;label={x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
   }
   return {path,...label};
-}
-
-/** Obstacles for a link: every resource except the endpoints and the groups that contain them.
- * Children of an endpoint stay obstacles: links end on the endpoint's boundary, never inside it. */
-export function linkObstacles<T extends {id:string;parentId?:string}>(items:T[],box:(item:T)=>Box,source:string,target:string):Box[]{
-  const byId=new Map(items.map(n=>[n.id,n]));
-  const chain=(id:string)=>{const ids=new Set<string>();let cur=byId.get(id);while(cur&&!ids.has(cur.id)){ids.add(cur.id);cur=cur.parentId?byId.get(cur.parentId):undefined;}return ids;};
-  const related=new Set([...chain(source),...chain(target)]);
-  return items.filter(n=>!related.has(n.id)).map(box);
 }

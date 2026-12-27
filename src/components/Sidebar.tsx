@@ -3,7 +3,7 @@ import type {Diagram} from '../domain/model';
 import {kindCode} from '../diagram/ResourceNode';
 import {connectionLabel} from '../domain/connections';
 import {policyLabel,policyMatches} from '../domain/policies';
-export function Sidebar({diagram,selected,onSelect,onAdd}:{diagram:Diagram;selected?:string;onSelect:(id:string)=>void;onAdd:(id?:string)=>void}){
+export function Sidebar({diagram,selected,onSelect,onAdd,open,onToggle}:{diagram:Diagram;selected?:string;onSelect:(id:string)=>void;onAdd:(id?:string)=>void;open:boolean;onToggle:()=>void}){
  const [collapsed,setCollapsed]=useState<Set<string>>(new Set());
  const [tab,setTab]=useState<'resources'|'links'>('resources');
  const toggle=(id:string)=>setCollapsed(v=>{const n=new Set(v);if(n.has(id))n.delete(id);else n.add(id);return n;});
@@ -16,8 +16,9 @@ export function Sidebar({diagram,selected,onSelect,onAdd}:{diagram:Diagram;selec
   const selector=side==='subject'?p.subjectSelector:p.peerSelector;
   return selector?`${selector.kind}: ${selector.labels} (${policyMatches(diagram.resources,p,side).length})`:name(p[side]);
  };
+ if(!open)return <aside className="sidebar rail"><button className="rail-toggle" onClick={onToggle} aria-label="Show explorer" title="Show explorer"><span aria-hidden>»</span><span className="rail-label">Explorer</span></button></aside>;
  return <aside className="sidebar">
- <div className="panel-head"><strong>Explorer</strong><button className="icon-btn" onClick={()=>onAdd()} aria-label="Add resource">+</button></div>
+ <div className="panel-head"><strong>Explorer</strong><div className="panel-actions"><button className="icon-btn" onClick={()=>onAdd()} aria-label="Add resource">+</button><button className="icon-btn" onClick={onToggle} aria-label="Hide explorer" title="Hide explorer">«</button></div></div>
  <div className="sidebar-tabs"><button className={tab==='resources'?'active':''} onClick={()=>setTab('resources')}>Resources <span>{diagram.resources.length}</span></button><button className={tab==='links'?'active':''} onClick={()=>setTab('links')}>Links <span>{diagram.connections.length+diagram.policies.length}</span></button></div>
  <div className="tree">{tab==='resources'?(diagram.resources.length?tree():<p className="muted inset">Add a resource to start.</p>):<>
  <div className="section-label">Connections</div>{diagram.connections.map(c=><button className={`link-row ${c.id===selected?'active':''}`} key={c.id} onClick={()=>onSelect(c.id)}><b className="link-color traffic"/><span><strong>{connectionLabel(c)}</strong><small>{name(c.source)} → {name(c.target)}</small></span></button>)}

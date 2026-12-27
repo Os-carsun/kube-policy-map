@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef,useCallback} from 'react';
-import type {ReactFlowInstance, Connection as FlowConnection} from '@xyflow/react';
+import type {ReactFlowInstance} from '@xyflow/react';
 import {Canvas} from './diagram/Canvas';
 import type {ResourceNode} from './diagram/mapper';
 import {Sidebar} from './components/Sidebar';
@@ -11,7 +11,7 @@ import type {Connection} from './domain/connections';
 import type {Policy} from './domain/policies';
 import {addResource} from './domain/layout';
 import {removeResource} from './domain/rules';
-import {loadDiagram,saveDiagram,parseDiagram} from './storage';
+import {loadDiagram,saveDiagram,parseDiagram,loadPanels,savePanels,type Panels} from './storage';
 import {exportDiagram} from './export';
 import './style.css';
 
@@ -22,6 +22,10 @@ export default function App(){
  const [status,setStatus]=useState('Saved locally');
  const [exportOpen,setExportOpen]=useState(false);
  const [message,setMessage]=useState('');
+ const [panels,setPanels]=useState<Panels>(loadPanels);
+ const togglePanel=(key:keyof Panels)=>setPanels(p=>{const next={...p,[key]:!p[key]};savePanels(next);return next;});
+ // A new item is edited in the inspector, so show it even if it was hidden.
+ useEffect(()=>{if(selection&&!selection.id&&!panels.inspector)togglePanel('inspector');},[selection]);
  const file=useRef<HTMLInputElement>(null);
  const instance=useRef<ReactFlowInstance<ResourceNode>|null>(null);
  const fitPending=useRef(false);
@@ -46,7 +50,6 @@ export default function App(){
  const commitLayout=useCallback((layout:Diagram['layout'])=>{
   setD(old=>old.layout===layout?old:{...old,layout});
  },[]);
- function connect(c:FlowConnection){if(c.source&&c.target)setSelection({type:'connection',source:c.source,target:c.target});}
  function reset(next:Diagram){fitPending.current=true;setD(next);setSelection(undefined);setFilters(defaultFilters);}
  function confirmReset(next:Diagram){if(window.confirm('Replace the current diagram? Export JSON first if you want to keep it.'))reset(next);}
  async function importFile(f?:File){if(!f)return;try{const imported=parseDiagram(await f.text());if(window.confirm('Replace the current diagram with the imported file?')){reset(imported);setMessage('Diagram imported.');}}catch(e){setMessage('Import failed: '+(e as Error).message);}finally{if(file.current)file.current.value='';}}
@@ -59,16 +62,16 @@ export default function App(){
     <div className="export-wrap"><button className="primary" aria-expanded={exportOpen} onClick={()=>setExportOpen(v=>!v)}>Export <span>⌄</span></button>{exportOpen&&<div className="export-menu">{(['json','svg','png','mermaid'] as const).map(f=><button key={f} onClick={()=>void exp(f)}>{f==='json'?'JSON backup':f==='mermaid'?'Mermaid (.mmd)':f.toUpperCase()+' image'}</button>)}</div>}</div>
    </div>
   </header>
-  <div className="workspace">
-   <Sidebar diagram={d} selected={selection?.id} onSelect={select} onAdd={newResource}/>
+  <div className={`workspace ${panels.explorer?'':'explorer-collapsed'} ${panels.inspector?'':'inspector-collapsed'}`}>
+   <Sidebar diagram={d} selected={selection?.id} onSelect={select} onAdd={newResource} open={panels.explorer} onToggle={()=>togglePanel('explorer')}/>
    <main className="canvas-shell">
     <div className="toolbar"><div className="tool-group"><button onClick={()=>newResource(selection?.type==='resource'?selection.id:undefined)}>＋ Resource</button><button onClick={()=>setSelection({type:'connection'})}>＋ Connection</button><button onClick={()=>setSelection({type:'policy',parentId:selection?.type==='resource'?selection.id:undefined})}>＋ Policy</button></div><button className="fit" onClick={()=>instance.current?.fitView({padding:.13,duration:250})} title="Fit diagram to view">Fit view</button></div>
-    <div className="canvas-area"><Canvas diagram={d} filters={filters} selected={selection?.id} onSelect={select} onCommitLayout={commitLayout} onConnect={connect} onInit={i=>{instance.current=i;}}/>
+    <div className="canvas-area"><Canvas diagram={d} filters={filters} selected={selection?.id} onSelect={select} onCommitLayout={commitLayout} onInit={i=>{instance.current=i;}}/>
      {d.resources.length===0&&<div className="canvas-empty"><h2>Start your diagram</h2><p>Add a datacenter or external resource, then build the topology.</p><button className="primary" onClick={()=>newResource()}>Add resource</button></div>}
     </div>
     <div className="filter-bar"><span className="filter-title">Show</span>{([{key:'traffic',label:'Traffic'},{key:'ingress',label:'Ingress'},{key:'egress',label:'Egress'},{key:'intra',label:'Within namespace'}] as const).map(f=><label key={f.key}><input type="checkbox" checked={filters[f.key]} onChange={()=>toggle(f.key)}/>{f.key!=='intra'&&<i className={f.key}/>} {f.label}</label>)}<span className="filter-legend" title="An egress rule and the matching ingress rule, drawn as one link"><i className="pair"/> Egress + ingress</span><span className="canvas-count">{d.resources.length} resources · {d.connections.length+d.policies.length} links/rules</span></div>
    </main>
-   <Inspector diagram={d} selection={selection} onSave={save} onDelete={remove} onClose={()=>setSelection(undefined)}/>
+   <Inspector diagram={d} selection={selection} onSave={save} onDelete={remove} onClose={()=>setSelection(undefined)} open={panels.inspector} onToggle={()=>togglePanel('inspector')}/>
   </div>
   <footer>Manual diagram · Not a policy validator <a href="https://github.com/Os-carsun/kube-policy-map" target="_blank" rel="noreferrer">GitHub ↗</a></footer>
   {message&&<div role="status" className="toast">{message}<button aria-label="Dismiss message" onClick={()=>setMessage('')}>×</button></div>}

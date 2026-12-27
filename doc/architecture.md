@@ -30,10 +30,10 @@ examples/       Synthetic example diagrams
 
 ## Data and rendering
 
-The domain model is the source of truth. It stores resources, connections, and policies. The layout stores positions and sizes separately. The diagram layer maps both to React Flow nodes and edges. During drag or resize, it updates only the canvas draft. The final layout is committed and saved when the gesture ends.
+The domain model is the source of truth. It stores resources, connections, and policies. The layout stores positions and sizes separately. The diagram layer maps both to React Flow nodes and edges. Resources are not dragged on the canvas. During a resize, it updates only the canvas draft. The final layout is committed and saved when the gesture ends, and links are routed again on the committed layout.
 
 The editor checks basic structure and references. It does not evaluate whether traffic is allowed in a real cluster.
 
-Use one page with a resource panel, a canvas, a property panel, and a toolbar. Support drag, zoom, pan, and fit to view.
+Use one page with a resource panel, a canvas, a property panel, and a toolbar. Support zoom, pan, and fit to view. The resource panel and the property panel can collapse to a narrow rail.
 
 Save diagrams locally and support JSON import and export. Export PNG, SVG, and Mermaid from the domain model and layout. SVG and PNG use a standalone renderer, so exported styling may differ from the editor.

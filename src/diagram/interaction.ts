@@ -47,3 +47,17 @@ export function updateLayoutNodes(nodes: ResourceNode[], state: LayoutInteractio
   });
   return changed ? next : nodes;
 }
+
+// Copy React Flow's measured sizes onto the nodes it reports, so later node updates keep them.
+export function applyMeasurements(nodes: ResourceNode[], changes: NodeChange<ResourceNode>[]): ResourceNode[] {
+  const sizes = new Map<string, {width:number;height:number}>();
+  for (const change of changes) if (change.type === 'dimensions' && change.dimensions) sizes.set(change.id, change.dimensions);
+  let changed = false;
+  const next = nodes.map(node => {
+    const size = sizes.get(node.id);
+    if (!size || (node.measured?.width === size.width && node.measured?.height === size.height)) return node;
+    changed = true;
+    return {...node, measured: size};
+  });
+  return changed ? next : nodes;
+}

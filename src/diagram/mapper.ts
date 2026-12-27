@@ -7,7 +7,7 @@ import { defaultFilters, type Diagram, type Filters } from '../domain/model';
 export type ResourceNodeData = {resource: Resource; denies:string[]; gates:PolicyGates; sides:GateSides; group:boolean; endpoint:boolean};
 export type ResourceNode = Node<ResourceNodeData,'resource'>;
 export type LinkCategory = 'traffic'|'ingress'|'egress'|'pair';
-export type Link = {id:string;policyId?:string;pairedPolicyId?:string;source:string;target:string;label:string;color:string;dash?:string;category:LinkCategory;offset:number};
+export type Link = {id:string;policyId?:string;pairedPolicyId?:string;source:string;target:string;via?:{source:string;target:string};label:string;color:string;dash?:string;category:LinkCategory;offset:number};
 export const colors = {traffic:'#4673cb',ingress:'#168963',egress:'#ae6b24',pair:'#7a5aa6'};
 export const gateGeometry = {width:54,height:20,position:{ingress:.75,egress:.88},groupTop:{ingress:64,egress:90}};
 // Groups keep their gates under the title, so tall groups do not push them to the bottom.
@@ -29,23 +29,33 @@ export const gateDenies=(gates:PolicyGates)=>(['ingress','egress'] as const).fil
 export const gateHandle=(dir:Direction)=>'policy-'+dir;
 export const defaultSide=(dir:Direction):GateSide=>dir==='ingress'?'left':'right';
 export const sidePosition=(side:GateSide)=>side==='left'?Position.Left:Position.Right;
-// An egress rule and the ingress rule that admits the same traffic describe one path: draw it once.
-function pairLinks(links:Omit<Link,'offset'>[]):Omit<Link,'offset'>[]{
+// An egress rule and the ingress rule that admit the same traffic describe one path: draw it once, from the
+// Egress block to the Ingress block. The rules may select the same traffic at different levels (a namespace on one
+// side, a pod inside it on the other); the label then names the narrower endpoints.
+function pairLinks(d:Diagram,links:Omit<Link,'offset'>[]):Omit<Link,'offset'>[]{
+  const within=(id:string,root:string)=>ancestors(d.resources,id).some(r=>r.id===root);
+  const nested=(a:string,b:string)=>within(a,b)||within(b,a);
+  const narrower=(a:string,b:string)=>within(a,b)?a:b;
+  const name=(id:string)=>d.resources.find(r=>r.id===id)?.name??id;
   const partner=new Map<Omit<Link,'offset'>,Omit<Link,'offset'>>(),used=new Set<Omit<Link,'offset'>>();
   for(const e of links)if(e.category==='egress'){
-    const i=links.find(i=>i.category==='ingress'&&!used.has(i)&&i.source===e.source&&i.target===e.target&&i.label===e.label);
+    const i=links.find(i=>i.category==='ingress'&&!used.has(i)&&i.label===e.label&&nested(i.source,e.source)&&nested(e.target,i.target));
     if(i){partner.set(e,i);used.add(i);}
   }
   return links.filter(l=>!used.has(l)).map(l=>{
     const i=partner.get(l);
-    return i?{...l,id:'pair:'+[l.id,i.id].map(encodeURIComponent).join(':'),pairedPolicyId:i.policyId,category:'pair',color:colors.pair,dash:undefined}:l;
+    if(!i)return l;
+    const via={source:narrower(i.source,l.source),target:narrower(l.target,i.target)};
+    const exact=via.source===l.source&&via.target===i.target;
+    return {...l,id:'pair:'+[l.id,i.id].map(encodeURIComponent).join(':'),pairedPolicyId:i.policyId,category:'pair',color:colors.pair,dash:undefined,
+      target:i.target,via:exact?undefined:via,label:exact?l.label:`${l.label} · ${name(via.source)} → ${name(via.target)}`};
   });
 }
 export function visibleLinks(d:Diagram,f:Filters):Link[] {
   const links:Omit<Link,'offset'>[]=[];
   if(f.traffic) for(const c of d.connections)links.push({id:c.id,source:c.source,target:c.target,label:connectionLabel(c),color:colors.traffic,category:'traffic',dash:c.kind==='Routing'?'4 5':undefined});
   for(const p of d.policies)if(p.action==='allow'&&f[p.direction])for(const pair of policyEndpoints(d.resources,p))links.push({id:p.subjectSelector||p.peerSelector?'policy-match:'+ [p.id,pair.source,pair.target].map(encodeURIComponent).join(':'):p.id,policyId:p.id,...pair,label:policyCriteria(p),color:colors[p.direction],category:p.direction,dash:p.direction==='egress'?'7 4':undefined});
-  const filtered=pairLinks(links).filter(l=>f.intra||!namespaceOf(d,l.source)||namespaceOf(d,l.source)!==namespaceOf(d,l.target));
+  const filtered=pairLinks(d,links).filter(l=>f.intra||!namespaceOf(d,l.source)||namespaceOf(d,l.source)!==namespaceOf(d,l.target));
   const buckets=new Map<string,typeof filtered>();
   for(const l of filtered){const key=[l.source,l.target].sort().join('|');buckets.set(key,[...(buckets.get(key)??[]),l]);}
   return filtered.map(l=>{const b=buckets.get([l.source,l.target].sort().join('|'))!;return {...l,offset:(b.indexOf(l)-(b.length-1)/2)*42*(l.source<l.target?1:-1)}});
@@ -93,7 +103,7 @@ export const linkSelected=(l:Link,selected?:string)=>!!selected&&(l.policyId??l.
 export function focusLinks(d:Diagram,links:Link[],selected?:string):Link[]{
   if(!selected||!d.resources.some(r=>r.id===selected))return links;
   const inFocus=(id:string)=>ancestors(d.resources,id).some(r=>r.id===selected);
-  return links.filter(l=>inFocus(l.source)||inFocus(l.target));
+  return links.filter(l=>inFocus(l.source)||inFocus(l.target)||!!l.via&&(inFocus(l.via.source)||inFocus(l.via.target)));
 }
 export function toEdges(d:Diagram,f:Filters,selected?:string):Edge[]{
  return focusLinks(d,visibleLinks(d,f),selected).map(l=>({id:l.id,source:l.source,target:l.target,type:'policy',...linkHandles(d,l),selected:linkSelected(l,selected),

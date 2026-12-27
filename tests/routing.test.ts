@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {route,simplify,polylinePath,linkObstacles,type Box,type Point} from '../src/diagram/routing';
+import {route,routeAll,simplify,attachEnds,polylinePath,type Box,type Point} from '../src/diagram/routing';
+import {routeLinks,placeLabel,labelSize} from '../src/diagram/linkRoutes';
+import {gateGeometry,gateOffsetY,gateSides,policyGates,gateAllows,defaultSide,visibleLinks} from '../src/diagram/mapper';
 import {example} from '../src/domain/example';
 import {defaultFilters} from '../src/domain/model';
+import {absoluteBounds,ancestors} from '../src/domain/rules';
+import {isGroup} from '../src/domain/resources';
 import {diagramSvg} from '../src/export';
 
 const crosses=(a:Point,b:Point,box:Box)=>a.y===b.y
@@ -22,29 +26,65 @@ test('links go around obstacles with axis-aligned segments',()=>{
   assert.ok(a.x===b.x||a.y===b.y,'axis-aligned');
   assert.ok(!crosses(a,b,wall)&&!crosses(a,b,other),'off the obstacles');
  }
- assert.ok(p[1].x>0&&p[1].y===0,'leaves through the start side');
 });
 
-test('a link enters the target from its side',()=>{
- const p=route({x:0,y:0},'right',{x:100,y:200},'top',[]);
- const [a,b]=segments(p).at(-1)!;
- assert.equal(a.x,b.x);assert.ok(a.y<b.y);
+test('a link picks the attachment side that faces its target',()=>{
+ const box={x:0,y:0,width:100,height:60};
+ const sides=(['left','right','top','bottom'] as const).map(side=>({side,point:side==='left'?{x:0,y:30}:side==='right'?{x:100,y:30}:side==='top'?{x:50,y:0}:{x:50,y:60}}));
+ const r=routeAll([{id:'l',starts:sides,ends:[{point:{x:400,y:30},side:'left'}],obstacles:[{...box,margin:4}]}]).get('l')!;
+ assert.equal(r.start.side,'right');assert.equal(r.points.length,2);
 });
 
-test('simplify drops repeated and collinear points; labels sit on the longest segment',()=>{
+test('a later link avoids running along an earlier one',()=>{
+ const reqs=['a','b'].map(id=>({id,starts:[{point:{x:0,y:0},side:'right' as const}],ends:[{point:{x:300,y:0},side:'left' as const}],obstacles:[{x:120,y:-40,width:40,height:80,margin:14}]}));
+ const r=routeAll(reqs),a=r.get('a')!.points,b=r.get('b')!.points;
+ const inner=(p:Point[])=>segments(p).slice(1,-1);
+ for(const [p,q] of inner(a))for(const [s,t] of inner(b)){
+  const shared=p.y===q.y&&s.y===t.y&&p.y===s.y&&Math.min(Math.max(p.x,q.x),Math.max(s.x,t.x))>Math.max(Math.min(p.x,q.x),Math.min(s.x,t.x))
+   ||p.x===q.x&&s.x===t.x&&p.x===s.x&&Math.min(Math.max(p.y,q.y),Math.max(s.y,t.y))>Math.max(Math.min(p.y,q.y),Math.min(s.y,t.y));
+  assert.ok(!shared,'no shared segment between the two links');
+ }
+});
+
+test('route ends follow the rendered handles and stay axis-aligned',()=>{
+ const p=attachEnds([{x:0,y:0},{x:18,y:0},{x:18,y:50},{x:40,y:50}],{x:-4,y:0},{x:44,y:50});
+ assert.deepEqual(p,[{x:-4,y:0},{x:18,y:0},{x:18,y:50},{x:44,y:50}]);
+ for(const [a,b] of segments(p))assert.ok(a.x===b.x||a.y===b.y);
+});
+
+test('simplify drops repeated and collinear points; labels prefer horizontal segments',()=>{
  assert.deepEqual(simplify([{x:0,y:0},{x:0,y:0},{x:10,y:0},{x:30,y:0},{x:30,y:5}]),[{x:0,y:0},{x:30,y:0},{x:30,y:5}]);
- const {path,x,y}=polylinePath([{x:0,y:0},{x:100,y:0},{x:100,y:20}]);
- assert.match(path,/^M 0,0 L .* Q 100,0 .* L 100,20$/);assert.deepEqual([x,y],[50,0]);
+ const {path,x,y}=polylinePath([{x:0,y:0},{x:60,y:0},{x:60,y:120}]);
+ assert.match(path,/^M 0,0 L .* Q 60,0 .* L 60,120$/);assert.deepEqual([x,y],[30,0]);
 });
 
-test('obstacles exclude the endpoints and their ancestors, not their children',()=>{
- const items=[{id:'ns1'},{id:'a',parentId:'ns1'},{id:'ns2'},{id:'b',parentId:'ns2'},{id:'c',parentId:'ns2'},{id:'ns3'},{id:'d',parentId:'ns3'}];
- const ids=linkObstacles(items,i=>({x:0,y:0,width:1,height:1,id:i.id}) as Box&{id:string},'a','ns2').map(b=>(b as Box&{id:string}).id);
- assert.deepEqual(ids,['b','c','ns3','d']);
+test('diagram links stay off unrelated resources and off every gate',()=>{
+ const d=structuredClone(example),f=defaultFilters,gates=policyGates(d,f),sides=gateSides(d,f,visibleLinks(d,f));
+ const gateBoxes=d.resources.flatMap(r=>(['ingress','egress'] as const).filter(dir=>gateAllows(gates.get(r.id)??{},dir)).map(dir=>{
+  const b=absoluteBounds(d,r.id),left=(sides.get(r.id)?.[dir]??defaultSide(dir))==='left';
+  return {x:left?b.x-gateGeometry.width:b.x+b.width,y:b.y+gateOffsetY(b.height,dir,isGroup(r.kind))-gateGeometry.height/2,width:gateGeometry.width,height:gateGeometry.height};
+ }));
+ for(const {link,route:r} of routeLinks(d,f)){
+  const related=new Set([...ancestors(d.resources,link.source),...ancestors(d.resources,link.target)].map(r=>r.id));
+  for(const [a,b] of segments(r.points)){
+   assert.ok(a.x===b.x||a.y===b.y,link.id+' is axis-aligned');
+   for(const res of d.resources)if(!related.has(res.id))assert.ok(!crosses(a,b,absoluteBounds(d,res.id)),`${link.id} crosses ${res.id}`);
+   for(const g of gateBoxes)assert.ok(!crosses(a,b,g),`${link.id} covers a gate`);
+  }
+ }
 });
 
-test('SVG export routes links instead of drawing curves',()=>{
+test('SVG export draws routed links instead of curves',()=>{
  const svg=diagramSvg(example,defaultFilters);
  const paths=[...svg.matchAll(/<path d="(M [^"]+)" stroke=/g)].map(m=>m[1]);
  assert.ok(paths.length>0);assert.ok(paths.every(d=>!d.includes(' C ')));
+});
+
+test('labels avoid resources, gates and each other',()=>{
+ const taken=[{x:40,y:-20,width:60,height:40,weight:4}];
+ const at=placeLabel([{x:0,y:0},{x:300,y:0}],'TCP 443',taken);
+ const w=labelSize('TCP 443').width;
+ assert.ok(at.x-w/2>=100||at.x+w/2<=40,'off the box');
+ const again=placeLabel([{x:0,y:0},{x:300,y:0}],'TCP 443',taken),h=labelSize('TCP 443').height;
+ assert.ok(Math.abs(again.x-at.x)>=w||Math.abs(again.y-at.y)>=h,'off the first label');
 });

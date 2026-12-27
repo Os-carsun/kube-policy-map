@@ -130,3 +130,14 @@ test('selecting a resource shows only links of it and its descendants',()=>{
  assert.ok(pod.length<=ns.length&&pod.every(e=>under(e.source,'pod1')||under(e.target,'pod1')));
  assert.equal(toEdges(d,defaultFilters,'p1').length,all.length);
 });
+
+test('egress and ingress rules that select the same traffic at different levels merge into one link',()=>{
+ const d=structuredClone(example);
+ const p1=d.policies.find(p=>p.id==='p1')!;
+ p1.subjectSelector={kind:'Namespace',labels:'team=backend',scopeId:'cluster'};
+ const pair=visibleLinks(d,defaultFilters).find(l=>l.category==='pair'&&l.pairedPolicyId==='p1')!;
+ assert.equal(pair.source,'pod1');assert.equal(pair.target,'ns2');
+ assert.deepEqual(pair.via,{source:'pod1',target:'pod2'});
+ assert.match(pair.label,/ · .+ → .+$/);
+ assert.ok(toEdges(d,defaultFilters,'pod2').some(e=>e.id===pair.id),'focus on the narrower pod keeps the link');
+});

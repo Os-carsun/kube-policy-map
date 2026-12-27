@@ -1,22 +1,24 @@
-import { ReactFlow, Background, BackgroundVariant, Controls, type OnNodesChange, type Connection as FlowConnection, type ReactFlowInstance } from '@xyflow/react';
+import { ReactFlow, Background, BackgroundVariant, Controls, type OnNodesChange, type ReactFlowInstance } from '@xyflow/react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Diagram, Filters } from '../domain/model';
 import { ResourceNode } from './ResourceNode';
 import { PolicyEdge } from './PolicyEdge';
-import { toNodes, toEdges, withGateData, type ResourceNode as Node } from './mapper';
-import { applyLayoutChanges, updateLayoutNodes, type LayoutInteraction } from './interaction';
+import { toNodes, withGateData, type ResourceNode as Node } from './mapper';
+import { toRoutedEdges } from './linkRoutes';
+import { applyLayoutChanges, applyMeasurements, updateLayoutNodes, type LayoutInteraction } from './interaction';
 import '@xyflow/react/dist/style.css';
 
 const nodeTypes={resource:ResourceNode},edgeTypes={policy:PolicyEdge};
 const fitViewOptions={padding:0.13};
 const proOptions={hideAttribution:true};
-interface Props {diagram:Diagram;filters:Filters;selected?:string;onSelect:(id?:string)=>void;onCommitLayout:(layout:Diagram['layout'])=>void;onConnect:(c:FlowConnection)=>void;onInit:(i:ReactFlowInstance<Node>)=>void}
-export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onConnect,onInit}:Props){
+interface Props {diagram:Diagram;filters:Filters;selected?:string;onSelect:(id?:string)=>void;onCommitLayout:(layout:Diagram['layout'])=>void;onInit:(i:ReactFlowInstance<Node>)=>void}
+export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onInit}:Props){
  const [nodes,setNodes]=useState(()=>toNodes(diagram,selected,filters));
  const committed=useRef(diagram);
  const previousFilters=useRef(filters);
  const interaction=useRef<LayoutInteraction>({diagram,active:new Set()});
- const edges=useMemo(()=>toEdges(diagram,filters,selected),[diagram,filters,selected]);
+ // Links are routed on the committed layout: once per edit, not on every frame of a resize.
+ const edges=useMemo(()=>toRoutedEdges(diagram,filters,selected),[diagram,filters,selected]);
 
  // Model edits replace the canvas draft. Selection alone preserves live positions.
  useLayoutEffect(()=>{
@@ -44,6 +46,8 @@ export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onConne
 
  // Pointer movement stays inside the canvas; commit and save once the gesture ends.
  const onChange:OnNodesChange<Node>=useCallback(changes=>{
+  // Keep React Flow's measurements: a node without them loses its handles, and its links blink for a frame.
+  if(changes.some(c=>c.type==='dimensions'&&c.dimensions))setNodes(old=>applyMeasurements(old,changes));
   const before=interaction.current;
   const next=applyLayoutChanges(before,changes);
   if(next===before)return;
@@ -55,8 +59,8 @@ export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onConne
  },[onCommitLayout]);
 
  return <ReactFlow<Node> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onChange}
-   onNodeClick={(_,n)=>onSelect(n.id)} onEdgeClick={(_,e)=>onSelect(typeof e.data?.policyId==='string'?e.data.policyId:e.id)} onPaneClick={()=>onSelect()} onConnect={onConnect}
-   onInit={onInit} fitView fitViewOptions={fitViewOptions} minZoom={0.12} maxZoom={2.5} deleteKeyCode={null} nodesConnectable
+   onNodeClick={(_,n)=>onSelect(n.id)} onEdgeClick={(_,e)=>onSelect(typeof e.data?.policyId==='string'?e.data.policyId:e.id)} onPaneClick={()=>onSelect()}
+   onInit={onInit} fitView fitViewOptions={fitViewOptions} minZoom={0.12} maxZoom={2.5} deleteKeyCode={null} nodesDraggable={false} nodesConnectable={false}
    elevateNodesOnSelect={false} onlyRenderVisibleElements={false} proOptions={proOptions}>
    <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#c8d0de"/>
    <Controls showInteractive={false} position="bottom-left"/>

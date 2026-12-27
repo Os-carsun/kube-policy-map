@@ -1,10 +1,9 @@
 import type {Diagram,Filters} from './domain/model';
 import {absoluteBounds,ancestors} from './domain/rules';
 import {isGroup} from './domain/resources';
-import {visibleLinks,linkHandles,policyGates,gateDenies,gateAllows,gateGeometry,gateHandle,gateSides,gateOffsetY,defaultSide,sidePosition,colors,type GateSide} from './diagram/mapper';
-import {Position} from '@xyflow/react';
-import {boxWithGates} from './diagram/PolicyEdge';
-import {route,polylinePath,linkObstacles,type Side} from './diagram/routing';
+import {visibleLinks,policyGates,gateDenies,gateAllows,gateGeometry,gateSides,gateOffsetY,defaultSide,colors,type GateSide} from './diagram/mapper';
+import {polylinePath} from './diagram/routing';
+import {routeLinks} from './diagram/linkRoutes';
 const esc=(s:unknown)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
 const mermaidText=(s:string)=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/[\r\n]/g,' ');
 export function download(content: BlobPart,mime:string,filename:string){
@@ -39,7 +38,6 @@ export function diagramSvg(d:Diagram,f:Filters){
  const side=(id:string,dir:'ingress'|'egress'):GateSide=>sides.get(id)?.[dir]??defaultSide(dir);
  const gateX=(b:{x:number;width:number},s:GateSide,offset:number)=>s==='left'?b.x-offset:b.x+b.width+offset;
  const group=(id:string)=>isGroup(d.resources.find(r=>r.id===id)?.kind??'Pod');
- const box=(r:{id:string})=>boxWithGates(absoluteBounds(d,r.id),gates.get(r.id),sides.get(r.id));
  const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}"><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#fff"/><g font-family="Arial,sans-serif"><text x="${minX+24}" y="${minY+29}" font-size="16" font-weight="bold" fill="#182b49">${esc(d.title)}</text>`];
  for(const r of [...d.resources].sort((a,b)=>ancestors(d.resources,a.id).length-ancestors(d.resources,b.id).length)){
    const {x,y,width:w,height:h}=absoluteBounds(d,r.id);const [fill,stroke]=palettes[r.kind]??['#fff','#a5b5cf'];
@@ -52,16 +50,8 @@ export function diagramSvg(d:Diagram,f:Filters){
    }
    if(r.ports.length)parts.push(`<text x="${x+12}" y="${y+57}" font-size="11" fill="#3d5679">${esc(r.ports.map(p=>p.protocol+' '+p.port).join(' · '))}</text>`);
  }
- for(const [i,l] of links.entries()){
-   const a=absoluteBounds(d,l.source),b=absoluteBounds(d,l.target),handles=linkHandles(d,l);
-   const sp=handles.sourceHandle==='out-left'?Position.Left:handles.sourceHandle==='out-bottom'?Position.Bottom:handles.sourceHandle==='out-top'?Position.Top:Position.Right;
-   const tp=handles.targetHandle==='in-right'?Position.Right:handles.targetHandle==='in-top'?Position.Top:handles.targetHandle==='in-bottom'?Position.Bottom:Position.Left;
-   const point=(b:typeof a,p:Position):[number,number]=>p===Position.Left?[b.x,b.y+b.height/2]:p===Position.Right?[b.x+b.width,b.y+b.height/2]:p===Position.Top?[b.x+b.width/2,b.y]:[b.x+b.width/2,b.y+b.height];
-   const fromGate=handles.sourceHandle===gateHandle('egress'),toGate=handles.targetHandle===gateHandle('ingress');
-   const sourcePos=fromGate?sidePosition(side(l.source,'egress')):sp,targetPos=toGate?sidePosition(side(l.target,'ingress')):tp;
-   const [sx,sy]=fromGate?[gateX(a,side(l.source,'egress'),gateGeometry.width),a.y+gateOffsetY(a.height,'egress',group(l.source))]:point(a,sp);
-   const [tx,ty]=toGate?[gateX(b,side(l.target,'ingress'),gateGeometry.width),b.y+gateOffsetY(b.height,'ingress',group(l.target))]:point(b,tp);
-   const {path,x:mx,y:my}=polylinePath(route({x:sx,y:sy},sourcePos as Side,{x:tx,y:ty},targetPos as Side,linkObstacles(d.resources,box,l.source,l.target)));
+ for(const [i,{link:l,route:rt,labelAt}] of routeLinks(d,f).entries()){
+   const {path}=polylinePath(rt.points),{x:mx,y:my}=labelAt;
    const labelWidth=Math.min(340,l.label.length*6.6+14);
    const marker='arrow'+i;
    parts.push(`<defs><marker id="${marker}" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="${l.color}"/></marker></defs><path d="${path}" stroke="${l.color}" stroke-width="1.7" stroke-dasharray="${l.dash??''}" fill="none" marker-end="url(#${marker})"/><rect x="${mx-labelWidth/2}" y="${my-10}" width="${labelWidth}" height="20" rx="4" fill="#fff" stroke="${l.color}" stroke-opacity=".5"/><text x="${mx}" y="${my+4}" font-size="10" text-anchor="middle" fill="${l.color}">${esc(l.label)}</text>`);

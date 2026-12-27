@@ -14,8 +14,9 @@ Open the URL printed by Vite.
 ## Use the editor
 
 - Add resources from the toolbar or explorer. Choose a valid parent.
-- Drag or resize resources. Select them to edit properties.
-- Add a connection from the toolbar or drag between connection handles.
+- Select a resource to edit its properties and to show only its links. Resize it from its corner.
+- Add a connection from the toolbar.
+- Collapse the Explorer and Properties panels to give the canvas more room.
 - Define ingress and egress rules separately from traffic connections.
 - Filter links to focus on the part of the diagram you need.
 - Export JSON backups, SVG or PNG images, and Mermaid diagrams.
