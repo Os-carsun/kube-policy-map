@@ -36,16 +36,15 @@ function ResourceForm({diagram,existing,parentId,onSave,onDelete}:{diagram:Diagr
    onSave({...r,name:r.name.trim(),ports:hasPorts(r.kind)?parsePorts(ports):[]});
   }catch(e){setError((e as Error).message);}
  }
- return <form onSubmit={e=>{e.preventDefault();save();}}>
-   <Field label="Resource type"><select value={r.kind} disabled={!!existing} onChange={e=>changeKind(e.target.value as Kind)}>{kinds.map(k=><option key={k}>{k}</option>)}</select></Field>
-   <Field label="Name"><input autoFocus={!existing} value={r.name} placeholder={r.kind+' name'} onChange={e=>patch({name:e.target.value})}/></Field>
+ return <form autoComplete="off" onSubmit={e=>{e.preventDefault();save();}}>
+   <Field label="Resource type"><select value={r.kind} disabled={!!existing} onChange={e=>changeKind(e.target.value as Kind)}>{r.kind==='Node'&&<option value="Node">Node (legacy)</option>}{kinds.map(k=><option key={k}>{k}</option>)}</select></Field>
+   <Field label="Name"><input type="text" name="resource-label" autoComplete="off" spellCheck={false} autoCorrect="off" autoCapitalize="none" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" autoFocus={!existing} value={r.name} placeholder={r.kind+' name'} onChange={e=>patch({name:e.target.value})}/></Field>
    <Field label="Parent"><select value={r.parentId??''} disabled={!!existing} onChange={e=>patch({parentId:e.target.value||undefined})}>{rootAllowed&&<option value="">Canvas root</option>}{!rootAllowed&&(!r.parentId||!parents.length)&&<option value="">Choose parent</option>}{parents.map(p=><option key={p.id} value={p.id}>{p.kind}: {p.name}</option>)}</select></Field>
    {r.kind==='Workload'&&<Field label="Workload kind"><select value={r.workloadKind??'Deployment'} onChange={e=>patch({workloadKind:e.target.value as Resource['workloadKind']})}>{['Deployment','StatefulSet','DaemonSet'].map(k=><option key={k}>{k}</option>)}</select></Field>}
    {['Pod','Workload','Namespace'].includes(r.kind)&&<Field label="Labels"><input value={r.labels??''} placeholder="app=example" onChange={e=>patch({labels:e.target.value})}/></Field>}
    {r.kind==='Container'&&<Field label="Image"><input value={r.image??''} placeholder="example:latest" onChange={e=>patch({image:e.target.value})}/></Field>}
    {r.kind==='External resource'&&<Field label="Address"><input value={r.address??''} placeholder="example.net" onChange={e=>patch({address:e.target.value})}/></Field>}
    {r.kind==='Service'&&<><Field label="Service type"><select value={r.serviceType??'ClusterIP'} onChange={e=>patch({serviceType:e.target.value})}>{['ClusterIP','NodePort','LoadBalancer','ExternalName'].map(k=><option key={k}>{k}</option>)}</select></Field><Field label="Selector"><input value={r.selector??''} placeholder="app=example" onChange={e=>patch({selector:e.target.value})}/></Field></>}
-   {r.kind==='Pod'&&<Field label="Node placement"><select value={r.nodeId??''} onChange={e=>patch({nodeId:e.target.value||undefined})}><option value="">Unspecified</option>{diagram.resources.filter(x=>x.kind==='Node').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
    {hasPorts(r.kind)&&<Field label="Listening ports"><textarea rows={3} value={ports} onChange={e=>setPorts(e.target.value)} placeholder="TCP 8080 http\nUDP 53 dns"/><small>One per line: protocol, port, optional name.</small></Field>}
    <ErrorText error={error}/>
    <button className="primary wide" type="submit">{existing?'Save changes':'Add resource'}</button>

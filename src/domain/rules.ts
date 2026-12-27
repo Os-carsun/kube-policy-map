@@ -1,4 +1,4 @@
-import { allowedParent, isEndpoint, kinds, type Resource } from './resources';
+import { allowedParent, isEndpoint, storedKinds, type Resource } from './resources';
 import { connectionKinds, type Connection } from './connections';
 import type { Policy } from './policies';
 import type { Diagram, Bounds } from './model';
@@ -47,7 +47,7 @@ export function validateDiagram(value: unknown): Diagram {
   const ids = new Set<string>();
   const addId = (id: unknown) => {if(typeof id!=='string'||!id||ids.has(id)) throw Error('Missing or duplicate ID.'); ids.add(id);};
   for (const r of d.resources) {
-    if (!r || typeof r!=='object' || !kinds.includes(r.kind) || typeof r.name!=='string' || !r.name.trim() || !Array.isArray(r.ports) || r.ports.some(p=>!p||!validPort(p.port)||!['TCP','UDP','SCTP'].includes(p.protocol))) throw Error('Invalid resource or port.');
+    if (!r || typeof r!=='object' || !storedKinds.includes(r.kind) || typeof r.name!=='string' || !r.name.trim() || !Array.isArray(r.ports) || r.ports.some(p=>!p||!validPort(p.port)||!['TCP','UDP','SCTP'].includes(p.protocol))) throw Error('Invalid resource or port.');
     addId(r.id);
     const parent = d.resources.find(a=>a?.id===r.parentId);
     if ((r.parentId && !parent)||!allowedParent(r.kind,parent)) throw Error('Invalid resource parent.');

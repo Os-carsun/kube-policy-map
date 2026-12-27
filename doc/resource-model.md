@@ -7,7 +7,6 @@ Resources have a stable ID, a name, a type, and a parent ID where applicable. Ty
 | Datacenter | None | Name |
 | Cluster | Datacenter | Name |
 | Namespace | Cluster | Name |
-| Node | Cluster | Name |
 | Workload | Namespace | Kind, labels |
 | Pod | Namespace or Workload | Labels |
 | Container | Pod | Image, listening ports |
@@ -17,7 +16,7 @@ Resources have a stable ID, a name, a type, and a parent ID where applicable. Ty
 
 A workload can represent a Deployment, StatefulSet, or DaemonSet. A Pod can also exist without a workload.
 
-A Node is independent of namespace hierarchy. A Pod may reference a Node for placement. A Pod does not belong to a Node in the resource tree.
+Existing diagrams with Node resources and Pod placement references remain readable, but new diagrams do not expose them.
 
 Each listening port has a number, a transport protocol, and an optional name. Containers in a Pod share the Pod network namespace.
 

@@ -1,5 +1,7 @@
-export const kinds = ['Datacenter', 'Cluster', 'Namespace', 'Node', 'Workload', 'Pod', 'Container', 'Service', 'Gateway', 'External resource'] as const;
-export type Kind = typeof kinds[number];
+export const kinds = ['Datacenter', 'Cluster', 'Namespace', 'Workload', 'Pod', 'Container', 'Service', 'Gateway', 'External resource'] as const;
+// Preserve Node in existing diagrams without offering it for new resources.
+export const storedKinds = [...kinds, 'Node'] as const;
+export type Kind = typeof storedKinds[number];
 export type Transport = 'TCP' | 'UDP' | 'SCTP';
 export interface Port { name?: string; port: number; protocol: Transport }
 export interface Resource {
