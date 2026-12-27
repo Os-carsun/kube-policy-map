@@ -14,17 +14,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Initialize SHA-256 repository
-        if: ${{ github.event.repository != null }}
+      - name: Checkout
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${#GITHUB_SHA}" -eq 64 ]; then
             git init --object-format=sha256
-            git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          else
+            git init
           fi
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: 22
