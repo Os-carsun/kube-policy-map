@@ -30,7 +30,7 @@ examples/       Synthetic example diagrams
 
 ## Data and rendering
 
-The domain model is the source of truth. It stores resources, connections, and policies. The layout stores positions and sizes separately. The diagram layer maps both to React Flow nodes and edges. Resources are not dragged on the canvas. During a resize, it updates only the canvas draft. The final layout is committed and saved when the gesture ends, and links are routed again on the committed layout.
+The domain model is the source of truth. It stores resources, connections, and policies. The layout stores positions and sizes separately. The diagram layer maps both to React Flow nodes and edges. Resources are not moved or resized on the canvas: nodes follow the diagram, and React Flow only reports measured sizes, which the nodes keep so their handles stay in place. Links are routed on the diagram layout.
 
 The editor checks basic structure and references. It does not evaluate whether traffic is allowed in a real cluster.
 

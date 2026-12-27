@@ -1,4 +1,4 @@
-import { Handle, Position, NodeResizer, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import {useLayoutEffect} from 'react';
 import {colors,gateGeometry,gateHandle,gateAllows,defaultSide,sidePosition,type ResourceNode as RNode} from './mapper';
 const groupGateTop=(dir:'ingress'|'egress')=>`min(${gateGeometry.groupTop[dir]}px, ${gateGeometry.position[dir]*100}%)`;
@@ -12,7 +12,6 @@ export function ResourceNode({id,data,selected}:NodeProps<RNode>){
  const side={ingress:sides.ingress??defaultSide('ingress'),egress:sides.egress??defaultSide('egress')};
  useLayoutEffect(()=>{updateNodeInternals(id);},[id,ingress,egress,side.ingress,side.egress,updateNodeInternals]);
  return <div className={`resource ${group?'group':'leaf'} kind-${r.kind.toLowerCase().replaceAll(' ','-')} ${selected?'selected':''} ${highlight?'highlighted':''}`}>
-   <NodeResizer isVisible={selected} minWidth={group?180:160} minHeight={group?100:76} lineClassName="resize-line" handleClassName="resize-handle"/>
    <div className={`resource-title ${r.labels?'with-labels':''}`}><span className="kind-icon">{kindCode[r.kind]}</span><div className="resource-name"><span>{r.kind}</span><strong title={r.name}>{r.name}</strong>{r.labels&&<span className="resource-labels" title={r.labels}>{r.labels}</span>}</div>{denies.length>0&&<div className="deny-badges">{denies.map(dir=><span key={dir} title={'Default deny '+dir} className={'deny-dot deny-'+dir}>DENY {dir==='ingress'?'IN':'OUT'}</span>)}</div>}</div>
    {hasPorts(r.kind)&&r.ports.length>0&&<div className="port-list">{r.ports.map((p,i)=><span key={i}>{p.protocol} {p.port}{p.name?' '+p.name:''}</span>)}</div>}
    {endpoint&&<><Handle id="in" type="target" position={Position.Left}/><Handle id="out" type="source" position={Position.Right}/><Handle id="out-left" type="source" position={Position.Left} className="auto-handle"/><Handle id="in-right" type="target" position={Position.Right} className="auto-handle"/><Handle id="out-bottom" type="source" position={Position.Bottom} className="auto-handle"/><Handle id="in-top" type="target" position={Position.Top} className="auto-handle"/><Handle id="out-top" type="source" position={Position.Top} className="auto-handle"/><Handle id="in-bottom" type="target" position={Position.Bottom} className="auto-handle"/></>}

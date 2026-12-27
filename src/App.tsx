@@ -1,4 +1,4 @@
-import {useState,useEffect,useRef,useCallback} from 'react';
+import {useState,useEffect,useRef} from 'react';
 import type {ReactFlowInstance} from '@xyflow/react';
 import {Canvas} from './diagram/Canvas';
 import type {ResourceNode} from './diagram/mapper';
@@ -47,9 +47,6 @@ export default function App(){
   setD(old=>type==='resource'?removeResource(old,id):type==='connection'?{...old,connections:old.connections.filter(c=>c.id!==id)}:{...old,policies:old.policies.filter(p=>p.id!==id)});
   setSelection(undefined);
  }
- const commitLayout=useCallback((layout:Diagram['layout'])=>{
-  setD(old=>old.layout===layout?old:{...old,layout});
- },[]);
  function reset(next:Diagram){fitPending.current=true;setD(next);setSelection(undefined);setFilters(defaultFilters);}
  function confirmReset(next:Diagram){if(window.confirm('Replace the current diagram? Export JSON first if you want to keep it.'))reset(next);}
  async function importFile(f?:File){if(!f)return;try{const imported=parseDiagram(await f.text());if(window.confirm('Replace the current diagram with the imported file?')){reset(imported);setMessage('Diagram imported.');}}catch(e){setMessage('Import failed: '+(e as Error).message);}finally{if(file.current)file.current.value='';}}
@@ -66,7 +63,7 @@ export default function App(){
    <Sidebar diagram={d} selected={selection?.id} onSelect={select} onAdd={newResource} open={panels.explorer} onToggle={()=>togglePanel('explorer')}/>
    <main className="canvas-shell">
     <div className="toolbar"><div className="tool-group"><button onClick={()=>newResource(selection?.type==='resource'?selection.id:undefined)}>＋ Resource</button><button onClick={()=>setSelection({type:'connection'})}>＋ Connection</button><button onClick={()=>setSelection({type:'policy',parentId:selection?.type==='resource'?selection.id:undefined})}>＋ Policy</button></div><button className="fit" onClick={()=>instance.current?.fitView({padding:.13,duration:250})} title="Fit diagram to view">Fit view</button></div>
-    <div className="canvas-area"><Canvas diagram={d} filters={filters} selected={selection?.id} onSelect={select} onCommitLayout={commitLayout} onInit={i=>{instance.current=i;}}/>
+    <div className="canvas-area"><Canvas diagram={d} filters={filters} selected={selection?.id} onSelect={select} onInit={i=>{instance.current=i;}}/>
      {d.resources.length===0&&<div className="canvas-empty"><h2>Start your diagram</h2><p>Add a datacenter or external resource, then build the topology.</p><button className="primary" onClick={()=>newResource()}>Add resource</button></div>}
     </div>
     <div className="filter-bar"><span className="filter-title">Show</span>{([{key:'traffic',label:'Traffic'},{key:'ingress',label:'Ingress'},{key:'egress',label:'Egress'},{key:'intra',label:'Within namespace'}] as const).map(f=><label key={f.key}><input type="checkbox" checked={filters[f.key]} onChange={()=>toggle(f.key)}/>{f.key!=='intra'&&<i className={f.key}/>} {f.label}</label>)}<span className="filter-legend" title="An egress rule and the matching ingress rule, drawn as one link"><i className="pair"/> Egress + ingress</span><span className="canvas-count">{d.resources.length} resources · {d.connections.length+d.policies.length} links/rules</span></div>

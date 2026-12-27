@@ -14,7 +14,7 @@ Open the URL printed by Vite.
 ## Use the editor
 
 - Add resources from the toolbar or explorer. Choose a valid parent.
-- Select a resource to edit its properties and to show only its links. Resize it from its corner.
+- Select a resource to edit its properties and to show only its links. Resources keep the positions and sizes from the diagram file; the canvas does not move or resize them.
 - Select a link or its label to highlight the resources it connects. Hover a label for the full rule.
 - Add a connection from the toolbar.
 - Collapse the Explorer and Properties panels to give the canvas more room.
