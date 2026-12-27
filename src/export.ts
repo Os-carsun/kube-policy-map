@@ -1,7 +1,7 @@
 import type {Diagram,Filters} from './domain/model';
 import {absoluteBounds,ancestors} from './domain/rules';
 import {isGroup} from './domain/resources';
-import {visibleLinks,linkHandles,policyGates,gateDenies,gateAllows,gateGeometry,gateHandle,colors} from './diagram/mapper';
+import {visibleLinks,linkHandles,policyGates,gateDenies,gateAllows,gateGeometry,gateHandle,gateSides,defaultSide,sidePosition,colors,type GateSide} from './diagram/mapper';
 import {Position} from '@xyflow/react';
 import {curve} from './diagram/PolicyEdge';
 const esc=(s:unknown)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]!));
@@ -23,8 +23,8 @@ export function mermaid(d:Diagram,f:Filters){
    lines.push(dir==='ingress'?`  ${gate} --- ${ids.get(id)}`:`  ${ids.get(id)} --- ${gate}`);
  }
  for(const l of links){
-   const source=ids.get(l.source)+(l.category==='egress'?'_egress':'');
-   const target=ids.get(l.target)+(l.category==='ingress'?'_ingress':'');
+   const source=ids.get(l.source)+(l.category==='egress'||l.category==='pair'?'_egress':'');
+   const target=ids.get(l.target)+(l.category==='ingress'||l.category==='pair'?'_ingress':'');
    lines.push(`  ${source} ${l.dash?'-.':'--'} "${mermaidText(l.label)}" ${l.dash?'.->':'--> '} ${target}`);
  }
  lines.push(`  classDef gate_ingress fill:${colors.ingress},stroke:${colors.ingress},color:#fff`,`  classDef gate_egress fill:${colors.egress},stroke:${colors.egress},color:#fff`);
@@ -34,7 +34,10 @@ const palettes:Record<string,[string,string]>={Datacenter:['#f1f5fb','#9aafcc'],
 export function diagramSvg(d:Diagram,f:Filters){
  const bounds=d.resources.map(r=>absoluteBounds(d,r.id));const minX=Math.min(0,...bounds.map(b=>b.x))-gateGeometry.width-32,minY=Math.min(0,...bounds.map(b=>b.y))-52;
  const width=Math.max(320,...bounds.map(b=>b.x+b.width))-minX+gateGeometry.width+32,height=Math.max(200,...bounds.map(b=>b.y+b.height))-minY+32;
- const links=visibleLinks(d,f);const gates=policyGates(d,f);const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}"><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#fff"/><g font-family="Arial,sans-serif"><text x="${minX+24}" y="${minY+29}" font-size="16" font-weight="bold" fill="#182b49">${esc(d.title)}</text>`];
+ const links=visibleLinks(d,f);const gates=policyGates(d,f);const sides=gateSides(d,f,links);
+ const side=(id:string,dir:'ingress'|'egress'):GateSide=>sides.get(id)?.[dir]??defaultSide(dir);
+ const gateX=(b:{x:number;width:number},s:GateSide,offset:number)=>s==='left'?b.x-offset:b.x+b.width+offset;
+ const parts=[`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}"><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#fff"/><g font-family="Arial,sans-serif"><text x="${minX+24}" y="${minY+29}" font-size="16" font-weight="bold" fill="#182b49">${esc(d.title)}</text>`];
  for(const r of [...d.resources].sort((a,b)=>ancestors(d.resources,a.id).length-ancestors(d.resources,b.id).length)){
    const {x,y,width:w,height:h}=absoluteBounds(d,r.id);const [fill,stroke]=palettes[r.kind]??['#fff','#a5b5cf'];
    const denies=gateDenies(gates.get(r.id)??{});
@@ -51,9 +54,11 @@ export function diagramSvg(d:Diagram,f:Filters){
    const sp=handles.sourceHandle==='out-left'?Position.Left:handles.sourceHandle==='out-bottom'?Position.Bottom:handles.sourceHandle==='out-top'?Position.Top:Position.Right;
    const tp=handles.targetHandle==='in-right'?Position.Right:handles.targetHandle==='in-top'?Position.Top:handles.targetHandle==='in-bottom'?Position.Bottom:Position.Left;
    const point=(b:typeof a,p:Position):[number,number]=>p===Position.Left?[b.x,b.y+b.height/2]:p===Position.Right?[b.x+b.width,b.y+b.height/2]:p===Position.Top?[b.x+b.width/2,b.y]:[b.x+b.width/2,b.y+b.height];
-   const [sx,sy]=handles.sourceHandle===gateHandle('egress')?[a.x+a.width+gateGeometry.width,a.y+a.height*gateGeometry.position.egress]:point(a,sp);
-   const [tx,ty]=handles.targetHandle===gateHandle('ingress')?[b.x-gateGeometry.width,b.y+b.height*gateGeometry.position.ingress]:point(b,tp);
-   const {path,x:mx,y:my}=curve(sx,sy,tx,ty,sp,tp,l.offset);
+   const fromGate=handles.sourceHandle===gateHandle('egress'),toGate=handles.targetHandle===gateHandle('ingress');
+   const sourcePos=fromGate?sidePosition(side(l.source,'egress')):sp,targetPos=toGate?sidePosition(side(l.target,'ingress')):tp;
+   const [sx,sy]=fromGate?[gateX(a,side(l.source,'egress'),gateGeometry.width),a.y+a.height*gateGeometry.position.egress]:point(a,sp);
+   const [tx,ty]=toGate?[gateX(b,side(l.target,'ingress'),gateGeometry.width),b.y+b.height*gateGeometry.position.ingress]:point(b,tp);
+   const {path,x:mx,y:my}=curve(sx,sy,tx,ty,sourcePos,targetPos,l.offset);
    const labelWidth=Math.min(340,l.label.length*6.6+14);
    const marker='arrow'+i;
    parts.push(`<defs><marker id="${marker}" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="${l.color}"/></marker></defs><path d="${path}" stroke="${l.color}" stroke-width="1.7" stroke-dasharray="${l.dash??''}" fill="none" marker-end="url(#${marker})"/><rect x="${mx-labelWidth/2}" y="${my-10}" width="${labelWidth}" height="20" rx="4" fill="#fff" stroke="${l.color}" stroke-opacity=".5"/><text x="${mx}" y="${my+4}" font-size="10" text-anchor="middle" fill="${l.color}">${esc(l.label)}</text>`);
@@ -61,7 +66,7 @@ export function diagramSvg(d:Diagram,f:Filters){
  for(const [id,ports] of gates){
    const b=absoluteBounds(d,id);
    for(const dir of ['ingress','egress'] as const)if(gateAllows(ports,dir)){
-     const x=dir==='ingress'?b.x-gateGeometry.width/2:b.x+b.width+gateGeometry.width/2,y=b.y+b.height*gateGeometry.position[dir];
+     const x=gateX(b,side(id,dir),gateGeometry.width/2),y=b.y+b.height*gateGeometry.position[dir];
      parts.push(`<rect x="${x-gateGeometry.width/2}" y="${y-gateGeometry.height/2}" width="${gateGeometry.width}" height="${gateGeometry.height}" rx="4" fill="${colors[dir]}"/><text x="${x}" y="${y+3}" font-size="9" font-weight="bold" text-anchor="middle" fill="#fff">${dir.toUpperCase()}</text>`);
    }
  }

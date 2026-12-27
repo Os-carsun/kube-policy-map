@@ -28,8 +28,9 @@ Kubernetes NetworkPolicy describes L3/L4 controls. CiliumNetworkPolicy extends t
 
 ## Diagram behavior
 
-- Place an Ingress block outside the left boundary of every matching allow-rule subject and an Egress block outside its right boundary. All rules in a direction share that block.
+- Place an Ingress block and an Egress block outside the boundary of every matching allow-rule subject. All rules in a direction share that block. By default, the Ingress block is on the left and the Egress block is on the right. A block moves to the other side when most of its peers are there.
 - Allow links end at the receiving subject’s Ingress block or start at the sending subject’s Egress block. The opposite end is a peer. Traffic links use normal resource handles.
+- When an egress allow and an ingress allow describe the same source, target, and criteria, draw one combined link from the Egress block to the Ingress block. Draw it only when both directions are visible. Unmatched rules keep their own links.
 - Label rule links with NP (NetworkPolicy) or CNP (CiliumNetworkPolicy) and their criteria.
 - Show separate DENY IN and DENY OUT badges on the matching resource or group. Do not draw a deny link between every pair of resources.
 - Let users filter ingress and egress blocks and links independently and hide links within the same namespace.
