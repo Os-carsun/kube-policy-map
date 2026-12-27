@@ -4,7 +4,7 @@ import {example} from '../src/domain/example';
 import {allowedParent,kinds} from '../src/domain/resources';
 import {connectionError, policyError, validateDiagram, removeResource, namespaceOf, absoluteBounds} from '../src/domain/rules';
 import {addResource,changeBounds} from '../src/domain/layout';
-import {visibleLinks,toEdges,toNodes} from '../src/diagram/mapper';
+import {visibleLinks,toEdges,toNodes,policyGates} from '../src/diagram/mapper';
 import {defaultFilters} from '../src/domain/model';
 import {diagramSvg,mermaid} from '../src/export';
 import {parseLabels,matchResources} from '../src/domain/labels';
@@ -58,4 +58,25 @@ test('selector validation, legacy rules and default-deny rendering',()=>{
  assert.deepEqual(validateDiagram(d),d);
  assert.ok(visibleLinks(d,defaultFilters).some(l=>l.id==='old'&&l.source==='pod1'&&l.target==='pod2'));
  assert.equal(removeResource(d,'pod2').policies.length,0);
+});
+
+test('ingress and egress attach to their subject gate only and follow filters',()=>{
+ const d=structuredClone(example);
+ const edges=toEdges(d,defaultFilters);
+ const ingress=edges.find(e=>e.data?.policyId==='p1')!,egress=edges.find(e=>e.data?.policyId==='p2')!;
+ assert.equal(ingress.target,'pod2');assert.equal(ingress.targetHandle,'policy-ingress');assert.notEqual(ingress.sourceHandle,'policy-egress');
+ assert.equal(egress.source,'pod1');assert.equal(egress.sourceHandle,'policy-egress');assert.notEqual(egress.targetHandle,'policy-ingress');
+ assert.ok(String(ingress.data?.label).includes('NP'));
+ const gates=policyGates(d,defaultFilters);
+ assert.equal(gates.get('pod2')?.ingress?.length,1);assert.equal(gates.get('pod1')?.egress?.length,1);
+ assert.equal(gates.get('ns2')?.ingress?.[0].action,'default-deny');
+ const hidden={...defaultFilters,ingress:false};
+ assert.equal(policyGates(d,hidden).get('pod2'),undefined);
+ assert.equal(toNodes(d,undefined,hidden).find(n=>n.id==='ns2')?.data.denies.length,0);
+ assert.ok(!toEdges(d,hidden).some(e=>e.targetHandle==='policy-ingress'));
+ assert.ok(diagramSvg(d,defaultFilters).includes('>INGRESS</text>'));
+ assert.ok(!diagramSvg(d,hidden).includes('>INGRESS</text>'));
+ assert.ok(mermaid(d,defaultFilters).includes('_ingress["Ingress"]'));
+ d.policies[1].kind='CiliumNetworkPolicy';d.policies[1].method='GET';d.policies[1].path='/health';
+ assert.ok(visibleLinks(d,defaultFilters).find(l=>l.policyId==='p1')?.label.includes('CNP · TCP 8443 GET /health'));
 });

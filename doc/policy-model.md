@@ -24,13 +24,15 @@ Selectors describe diagram intent, not Kubernetes policy semantics. Set-based ex
 
 Ingress and egress are independent. A rule on one side does not imply permission on the other side.
 
-Use Kubernetes NetworkPolicy for L4 rules (TCP, UDP, and SCTP where supported). HTTP criteria belong to an L7 policy type, such as CiliumNetworkPolicy. The editor records the policy kind but does not enforce its semantics.
+Kubernetes NetworkPolicy describes L3/L4 controls. CiliumNetworkPolicy extends these with L7 controls. The editor supports HTTP method, path, and host criteria for CiliumNetworkPolicy. It records both kinds but does not validate their full semantics.
 
 ## Diagram behavior
 
-- Show allow rules as directed links, with separate Ingress and Egress styles.
+- Place an Ingress block outside the left boundary of every matching allow-rule subject and an Egress block outside its right boundary. All rules in a direction share that block.
+- Allow links end at the receiving subject’s Ingress block or start at the sending subject’s Egress block. The opposite end is a peer. Traffic links use normal resource handles.
+- Label rule links with NP (NetworkPolicy) or CNP (CiliumNetworkPolicy) and their criteria.
 - Mark default deny on the selected resource or group. Do not draw a deny link between every pair of resources.
-- Let users filter ingress and egress links independently and hide links within the same namespace.
+- Let users filter ingress and egress blocks and links independently and hide links within the same namespace.
 - Do not infer allow rules, effective policies, or network reachability.
 
 ## References

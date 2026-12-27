@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Diagram, Filters } from '../domain/model';
 import { ResourceNode } from './ResourceNode';
 import { PolicyEdge } from './PolicyEdge';
-import { toNodes, toEdges, type ResourceNode as Node } from './mapper';
+import { toNodes, toEdges, policyGates, gateDenies, type ResourceNode as Node } from './mapper';
 import { applyLayoutChanges, updateLayoutNodes, type LayoutInteraction } from './interaction';
 import '@xyflow/react/dist/style.css';
 
@@ -12,26 +12,34 @@ const fitViewOptions={padding:0.13};
 const proOptions={hideAttribution:true};
 interface Props {diagram:Diagram;filters:Filters;selected?:string;onSelect:(id?:string)=>void;onCommitLayout:(layout:Diagram['layout'])=>void;onConnect:(c:FlowConnection)=>void;onInit:(i:ReactFlowInstance<Node>)=>void}
 export function Canvas({diagram,filters,selected,onSelect,onCommitLayout,onConnect,onInit}:Props){
- const [nodes,setNodes]=useState(()=>toNodes(diagram,selected));
+ const [nodes,setNodes]=useState(()=>toNodes(diagram,selected,filters));
  const committed=useRef(diagram);
+ const previousFilters=useRef(filters);
  const interaction=useRef<LayoutInteraction>({diagram,active:new Set()});
  const edges=useMemo(()=>toEdges(diagram,filters,selected),[diagram,filters,selected]);
 
  // Model edits replace the canvas draft. Selection alone preserves live positions.
  useLayoutEffect(()=>{
+  const filtersChanged=previousFilters.current!==filters;
+  previousFilters.current=filters;
   if(committed.current!==diagram){
    const previous=committed.current;
    const isLayoutCommit=diagram.layout===interaction.current.diagram.layout&&diagram.resources===previous.resources&&diagram.policies===previous.policies;
    committed.current=diagram;
    interaction.current={diagram,active:new Set()};
    // The live nodes already have the final geometry. Do not recreate them on drop.
-   if(!isLayoutCommit){setNodes(toNodes(diagram,selected));return;}
+   if(!isLayoutCommit){setNodes(toNodes(diagram,selected,filters));return;}
+  }
+  if(filtersChanged){
+    const gates=policyGates(diagram,filters);
+    setNodes(old=>old.map(n=>({...n,selected:n.id===selected,data:{...n.data,gates:gates.get(n.id)??{},denies:gateDenies(gates.get(n.id)??{})}})));
+    return;
   }
   setNodes(old=>{
     if(old.every(n=>n.selected===(n.id===selected)))return old;
     return old.map(n=>n.selected===(n.id===selected)?n:{...n,selected:n.id===selected});
   });
- },[diagram,selected]);
+ },[diagram,selected,filters]);
 
  // Pointer movement stays inside the canvas; commit and save once the gesture ends.
  const onChange:OnNodesChange<Node>=useCallback(changes=>{

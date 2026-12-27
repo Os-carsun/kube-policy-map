@@ -101,7 +101,7 @@ function PolicyForm({diagram,existing,subject,onSave,onDelete}:{diagram:Diagram;
   const err=policyError(diagram,clean);if(err)setError(err);else onSave(clean);
  }
  return <form autoComplete="off" onSubmit={e=>{e.preventDefault();save();}}>
-  <Field label="Policy kind"><select value={p.kind} onChange={e=>patch({kind:e.target.value as Policy['kind'],method:undefined,path:undefined,host:undefined})}><option>NetworkPolicy</option><option>CiliumNetworkPolicy</option></select></Field>
+  <Field label="Policy kind"><select aria-label="Policy kind" value={p.kind} onChange={e=>patch({kind:e.target.value as Policy['kind'],method:undefined,path:undefined,host:undefined})}><option>NetworkPolicy</option><option>CiliumNetworkPolicy</option></select><small>{p.kind==='NetworkPolicy'?'NP: L3/L4 selectors and ports.':'CNP: L3/L4 and HTTP method, path, host.'}</small></Field>
   <Field label="Direction"><select value={p.direction} onChange={e=>patch({direction:e.target.value as Policy['direction']})}><option value="ingress">Ingress</option><option value="egress">Egress</option></select></Field>
   <Field label="Rule"><select value={p.action} onChange={e=>patch({action:e.target.value as Policy['action'],...(e.target.value==='allow'&&selectorMode&&!p.peerSelector?{peerSelector:selectorFor(p.peer,peerKinds),peer:undefined}:{})})}><option value="allow">Allow</option><option value="default-deny">Default deny</option></select></Field>
   {!selectorMode&&<button type="button" className="wide selector-convert" onClick={()=>patch({subject:undefined,peer:undefined,subjectSelector:selectorFor(p.subject,subjectKinds),peerSelector:p.peerSelector??selectorFor(p.peer,peerKinds)})}>Use label selectors</button>}
