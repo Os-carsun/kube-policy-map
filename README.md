@@ -15,7 +15,8 @@ Open the URL printed by Vite.
 
 - Add resources from the toolbar or explorer. Choose a valid parent.
 - Select a resource to edit its properties and to show only its links. Resources keep the positions and sizes from the diagram file; the canvas does not move or resize them.
-- Select a link or its label to highlight the resources it connects. Hover a label for the full rule.
+- Select a link or its label to highlight the resources it connects. If an end is a namespace or other group, every resource inside it that the rule actually allows gets a dashed outline, with a count in the toolbar. Hover a label for the full rule.
+- Select a Pod (or other non-group resource) to also see the rules that apply to its whole namespace, drawn dashed and faded.
 - Add a connection from the toolbar.
 - Collapse the Explorer and Properties panels to give the canvas more room.
 - Define ingress and egress rules separately from traffic connections.

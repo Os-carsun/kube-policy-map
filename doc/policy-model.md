@@ -36,8 +36,8 @@ Kubernetes NetworkPolicy describes L3/L4 controls. CiliumNetworkPolicy extends t
 - Let users filter ingress and egress blocks and links independently and hide links within the same namespace.
 - Route all links together at right angles. Links do not cross resources or gates, including their own endpoints, and they cross the groups around an endpoint only where the title row is empty, never over the title text or deny badges. Each link attaches to the side of a resource that gives the shortest path. Later links avoid running along or crossing earlier ones where they can. Gates on group resources sit under the title.
 - Place each label where it covers the least: on or beside its link, away from resources, gates, and other labels.
-- When a resource is selected, show only links that start or end at it or at one of its descendants.
-- When a link or its label is selected, highlight the resources at both ends, including the narrower ends of a combined link, and fade the other links.
+- When a resource is selected, show only links that start or end at it or at one of its descendants. Selecting a non-group resource (a Pod, for example) also shows the links of its ancestor groups — the rules that apply to its whole namespace — dashed and faded, since they were not drawn for it specifically.
+- When a link or its label is selected, highlight the resources at both ends, including the narrower ends of a combined link, and fade the other links. When an end is a group, also mark every endpoint-kind resource inside it (its Pods, Workloads, Services, and so on) with a dashed outline, since the rule covers all of them, not just the group box; a chip in the toolbar counts how many. A combined link's narrower ends (its `via`) are used for this, so a rule that already names a Pod on both sides covers nothing beyond it.
 - Do not infer allow rules, effective policies, or network reachability.
 
 ## References

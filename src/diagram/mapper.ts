@@ -4,10 +4,10 @@ import { ancestors, namespaceOf, absoluteBounds } from '../domain/rules';
 import { connectionLabel, type Connection } from '../domain/connections';
 import { policyEndpoints, policyCriteria, policyMatches, type Direction, type Policy } from '../domain/policies';
 import { defaultFilters, type Diagram, type Filters } from '../domain/model';
-export type ResourceNodeData = {resource: Resource; denies:string[]; gates:PolicyGates; sides:GateSides; group:boolean; endpoint:boolean; highlight?:boolean};
+export type ResourceNodeData = {resource: Resource; denies:string[]; gates:PolicyGates; sides:GateSides; group:boolean; endpoint:boolean; highlight?:'endpoint'|'covered'};
 export type ResourceNode = Node<ResourceNodeData,'resource'>;
 export type LinkCategory = 'traffic'|'ingress'|'egress'|'pair';
-export type Link = {id:string;policyId?:string;pairedPolicyId?:string;source:string;target:string;via?:{source:string;target:string};detail:string;label:string;color:string;dash?:string;category:LinkCategory;offset:number};
+export type Link = {id:string;policyId?:string;pairedPolicyId?:string;source:string;target:string;via?:{source:string;target:string};detail:string;label:string;color:string;dash?:string;category:LinkCategory;offset:number;inherited?:boolean};
 export const colors = {traffic:'#4673cb',ingress:'#168963',egress:'#ae6b24',pair:'#7a5aa6'};
 export const gateGeometry = {width:54,height:20,position:{ingress:.75,egress:.88},groupTop:{ingress:64,egress:90}};
 // Groups keep their gates under the title, so tall groups do not push them to the bottom.
@@ -127,11 +127,17 @@ export function linkHandles(d:Diagram, l:Link){
  return normal;
 }
 export const linkSelected=(l:Link,selected?:string)=>!!selected&&(l.policyId??l.id)===selected||!!selected&&l.pairedPolicyId===selected;
-// With a resource selected, keep only links that start or end at it or at one of its descendants.
+// With a resource selected, keep only links that start or end at it or at one of its descendants. A selected Pod (or
+// other non-group resource) also keeps links of its ancestor groups, marked inherited: those are the rules that
+// apply to its whole namespace, not just to it.
 export function focusLinks(d:Diagram,links:Link[],selected?:string):Link[]{
-  if(!selected||!d.resources.some(r=>r.id===selected))return links;
+  const subject=d.resources.find(r=>r.id===selected);
+  if(!subject)return links;
   const inFocus=(id:string)=>ancestors(d.resources,id).some(r=>r.id===selected);
-  return links.filter(l=>inFocus(l.source)||inFocus(l.target)||!!l.via&&(inFocus(l.via.source)||inFocus(l.via.target)));
+  const direct=(l:Link)=>inFocus(l.source)||inFocus(l.target)||!!l.via&&(inFocus(l.via.source)||inFocus(l.via.target));
+  if(!isEndpoint(subject))return links.filter(direct);
+  const groupAncestors=new Set(ancestors(d.resources,selected!).slice(1).filter(r=>isGroup(r.kind)).map(r=>r.id));
+  return links.flatMap(l=>direct(l)?[l]:groupAncestors.has(l.source)||groupAncestors.has(l.target)?[{...l,inherited:true}]:[]);
 }
 export function toEdges(d:Diagram,f:Filters,selected?:string):Edge[]{
  return focusLinks(d,visibleLinks(d,f),selected).map(l=>({id:l.id,source:l.source,target:l.target,type:'policy',...linkHandles(d,l),selected:linkSelected(l,selected),

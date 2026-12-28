@@ -4,7 +4,7 @@ import {example} from '../src/domain/example';
 import {allowedParent,kinds} from '../src/domain/resources';
 import {connectionError, policyError, validateDiagram, removeResource, namespaceOf, absoluteBounds} from '../src/domain/rules';
 import {addResource,changeBounds} from '../src/domain/layout';
-import {visibleLinks,toEdges,toNodes,policyGates,type Link} from '../src/diagram/mapper';
+import {visibleLinks,toEdges,toNodes,policyGates,focusLinks,type Link} from '../src/diagram/mapper';
 const ofPolicy=(l:Link,id:string)=>l.policyId===id||l.pairedPolicyId===id;
 const onSide=(l:Link,dir:'ingress'|'egress')=>l.category===dir||l.category==='pair';
 import {defaultFilters} from '../src/domain/model';
@@ -140,6 +140,19 @@ test('egress and ingress rules that select the same traffic at different levels 
  assert.deepEqual(pair.via,{source:'pod1',target:'pod2'});
  assert.equal(pair.label,'tcp:8443');assert.match(pair.detail,/ · Pod A → Pod B$/);
  assert.ok(toEdges(d,defaultFilters,'pod2').some(e=>e.id===pair.id),'focus on the narrower pod keeps the link');
+});
+
+test('selecting a Pod also keeps the rules on its namespace, marked inherited; selecting the namespace does not',()=>{
+ const d=structuredClone(example);
+ d.policies.push({id:'nsRule',subjectSelector:{kind:'Namespace',labels:'team=frontend',scopeId:'cluster'},peerSelector:{kind:'Pod',labels:'app=storage',scopeId:'ns3'},direction:'egress',action:'allow',kind:'NetworkPolicy',transport:'TCP',port:9000});
+ const visible=visibleLinks(d,defaultFilters);
+ const nsLink=visible.find(l=>l.policyId==='nsRule')!;
+ assert.equal(nsLink.source,'ns1');
+ const podFocus=focusLinks(d,visible,'pod1');
+ assert.equal(podFocus.find(l=>l.policyId==='nsRule')?.inherited,true);
+ const nsFocus=focusLinks(d,visible,'ns1');
+ assert.ok(nsFocus.some(l=>l.policyId==='nsRule'));
+ assert.equal(nsFocus.find(l=>l.policyId==='nsRule')?.inherited,undefined);
 });
 
 test('exports can keep only connections or only policy rules',()=>{

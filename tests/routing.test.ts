@@ -94,10 +94,43 @@ test('selecting a link highlights its resources and fades the other links',()=>{
  d.policies.find(p=>p.id==='p1')!.subjectSelector={kind:'Namespace',labels:'team=backend',scopeId:'cluster'};
  const routed=routeLinks(d,defaultFilters),links=routed.map(r=>r.link);
  const pair=links.find(l=>l.pairedPolicyId==='p1')!;
- assert.deepEqual([...highlightedResources(links,'p1')].sort(),[pair.source,pair.target,pair.via!.target].sort());
+ const marks=highlightedResources(d,links,'p1');
+ const endpoints=[...marks].filter(([,v])=>v==='endpoint').map(([id])=>id);
+ assert.deepEqual(endpoints.sort(),[pair.source,pair.target,pair.via!.target].sort());
  const edges=routedEdges(routed,'p1');
  assert.ok(edges.find(e=>e.id===pair.id)!.style!.opacity===1);
  assert.ok(edges.filter(e=>e.id!==pair.id).every(e=>e.style!.opacity===.2));
  assert.ok(routedEdges(routed).every(e=>e.style!.opacity===1),'nothing fades without a selection');
- assert.equal(highlightedResources(links,'pod1').size,0,'a resource selection highlights nothing');
+ assert.equal(highlightedResources(d,links,'pod1').size,0,'a resource selection highlights nothing');
+});
+
+test('a combined link with via covers nothing beyond its via Pods',()=>{
+ // p1's subject is a Namespace, so the combined link's target is ns2, but its via ends (the narrower rules) are Pods.
+ const d=structuredClone(example);
+ d.policies.find(p=>p.id==='p1')!.subjectSelector={kind:'Namespace',labels:'team=backend',scopeId:'cluster'};
+ const routed=routeLinks(d,defaultFilters),links=routed.map(r=>r.link);
+ const pair=links.find(l=>l.pairedPolicyId==='p1')!;
+ assert.equal(pair.target,'ns2','the combined link still points at the namespace');
+ const marks=highlightedResources(d,links,'p1');
+ const covered=[...marks].filter(([,v])=>v==='covered').map(([id])=>id);
+ // Only the containers inside the via Pods (pod1, pod2) are covered; ns2's other children (s1, pod3) are not.
+ assert.deepEqual(covered.sort(),['c1','c2']);
+});
+
+test('a namespace-wide rule covers its Pods and other endpoints; a Pod-to-Pod link covers nothing',()=>{
+ const d=structuredClone(example);
+ d.policies.find(p=>p.id==='p3')!.subjectSelector={kind:'Namespace',labels:'team=backend',scopeId:'cluster'};
+ const routed=routeLinks(d,defaultFilters),links=routed.map(r=>r.link);
+ const nsLink=links.find(l=>l.policyId==='p3')!;
+ assert.equal(nsLink.target,'ns2');assert.equal(nsLink.via,undefined);
+ const marks=highlightedResources(d,links,'p3');
+ assert.equal(marks.get('ns2'),'endpoint');assert.equal(marks.get('pod4'),'endpoint');
+ const covered=[...marks].filter(([,v])=>v==='covered').map(([id])=>id);
+ assert.deepEqual(covered.sort(),['c2','pod2','s1']);
+
+ d.connections.push({id:'pod-link',source:'pod3',target:'pod4',kind:'TCP'});
+ const routed2=routeLinks(d,defaultFilters),links2=routed2.map(r=>r.link);
+ const podMarks=highlightedResources(d,links2,'pod-link');
+ assert.equal(podMarks.get('pod3'),'endpoint');assert.equal(podMarks.get('pod4'),'endpoint');
+ assert.equal([...podMarks.values()].filter(v=>v==='covered').length,0,'a Pod-to-Pod link covers nothing');
 });

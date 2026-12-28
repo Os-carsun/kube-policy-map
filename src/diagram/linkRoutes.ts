@@ -1,6 +1,6 @@
 import { MarkerType, type Edge } from '@xyflow/react';
-import { isGroup } from '../domain/resources';
-import { absoluteBounds } from '../domain/rules';
+import { isGroup, isEndpoint } from '../domain/resources';
+import { absoluteBounds, ancestors } from '../domain/rules';
 import type { Diagram, Filters } from '../domain/model';
 import type { Direction } from '../domain/policies';
 import { visibleLinks, focusLinks, policyGates, gateSides, gateAllows, gateDenies, gateGeometry, gateOffsetY, gateHandle, defaultSide, linkSelected, type Link, type PolicyGates, type GateSides } from './mapper';
@@ -114,14 +114,25 @@ export function placeLabel(points:Point[],text:string,taken:Taken[]):Point{
   return best.p;
 }
 
-/** Resources to highlight for the selected link: both ends, and the narrower ends of a combined link. */
-export function highlightedResources(links:Link[],selected?:string):Set<string>{
-  const ids=new Set<string>();
-  for(const l of links)if(linkSelected(l,selected)){
-    ids.add(l.source);ids.add(l.target);
-    if(l.via){ids.add(l.via.source);ids.add(l.via.target);}
+/** Resources to mark for the selected link: both ends (and the narrower ends of a combined link) as 'endpoint', plus
+ * every endpoint-kind descendant of a group end as 'covered' — what a namespace-wide rule actually lets through. */
+export function highlightedResources(d:Diagram,links:Link[],selected?:string):Map<string,'endpoint'|'covered'>{
+  const marks=new Map<string,'endpoint'|'covered'>();
+  const matching=links.filter(l=>linkSelected(l,selected));
+  for(const l of matching){
+    marks.set(l.source,'endpoint');marks.set(l.target,'endpoint');
+    if(l.via){marks.set(l.via.source,'endpoint');marks.set(l.via.target,'endpoint');}
   }
-  return ids;
+  for(const l of matching){
+    const ends=l.via?[l.via.source,l.via.target]:[l.source,l.target];
+    for(const end of ends){
+      const r=d.resources.find(r=>r.id===end);
+      if(!r||!isGroup(r.kind))continue;
+      for(const desc of d.resources)
+        if(isEndpoint(desc)&&!marks.has(desc.id)&&ancestors(d.resources,desc.id).some(a=>a.id===end))marks.set(desc.id,'covered');
+    }
+  }
+  return marks;
 }
 
 /** React Flow edges for routed links. With a link selected, the other links fade. */
@@ -132,7 +143,7 @@ export function routedEdges(routed:RoutedLink[],selected?:string,onSelect?:(id:s
     return {
       id:l.id,source:l.source,target:l.target,type:'policy',sourceHandle,targetHandle,selected:on,
       markerEnd:{type:MarkerType.ArrowClosed,color:l.color,width:16,height:16},
-      style:{stroke:l.color,strokeWidth:on?3:1.7,strokeDasharray:l.dash,opacity:dimmed?.2:1},
+      style:{stroke:l.color,strokeWidth:on?3:1.7,strokeDasharray:l.inherited?'2 5':l.dash,opacity:dimmed?.2:l.inherited?.6:1},
       data:{...l,route:route.points,labelAt,dimmed,onSelect},zIndex:on?30:20,
     };
   });
